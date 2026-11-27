@@ -12,7 +12,10 @@
   flake.modules.homeManager.jsm.programs.plasma = {
     enable = true;
 
-    workspace.lookAndFeel = "org.kde.breezetwilight.desktop";
+    workspace = {
+      lookAndFeel = "org.kde.breezetwilight.desktop";
+      cursor.cursorFeedback = "None"; # no bouncing/blinking cursor while apps start
+    };
 
     # Noto Sans one size up from Plasma's default (10).
     fonts =
@@ -28,6 +31,10 @@
         toolbar = noto 11;
         windowTitle = noto 11;
         small = noto 9;
+        fixedWidth = {
+          family = "Hack";
+          pointSize = 11;
+        };
       };
 
     # The Framework 13's touchpad (same IDs on this laptop and fw13). Other
@@ -51,6 +58,15 @@
       rows = 1;
     };
 
+    # Plugged in: balanced, never sleep on its own. Battery: power saver.
+    powerdevil = {
+      AC = {
+        powerProfile = "balanced";
+        autoSuspend.action = "nothing";
+      };
+      battery.powerProfile = "powerSaving";
+    };
+
     krunner = {
       position = "center";
       historyBehavior = "disabled";
@@ -60,6 +76,8 @@
     panels = [
       {
         location = "bottom";
+        height = 46;
+        floating = false;
         widgets = [
           {
             kickoff = {
@@ -90,6 +108,16 @@
 
     configFile = {
       kdeglobals.General.BrowserApplication = "vivaldi-stable.desktop";
+
+      # Background services (System Settings > Background Services).
+      kded5rc = {
+        "Module-device_automounter".autoload = false; # don't mount USB drives by itself
+        "Module-browserintegrationreminder".autoload = false; # no "install browser integration" nag
+      };
+
+      dolphinrc.General.RememberOpenedTabs = false; # Dolphin starts fresh
+
+      spectaclerc.General.ocrLanguages = "eng"; # text recognition in screenshots
 
       # No hot corner: the mouse in the top-left corner doesn't open Overview
       # (9 = no screen edge). Meta+W still does.
