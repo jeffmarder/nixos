@@ -197,14 +197,24 @@ rsync -a --exclude result ~/Work/nixos/ nixos@192.168.122.x:nixos/
 cd ~/nixos
 export NIX_CONFIG="experimental-features = nix-command flakes"
 # wipes /dev/vda, creates ESP + btrfs subvolumes, mounts them at /mnt
-sudo -E nix run github:nix-community/disko/latest -- --mode destroy,format,mount --flake .#vm
+sudo --preserve-env=NIX_CONFIG nix run github:nix-community/disko/latest -- \
+  --mode destroy,format,mount --flake .#vm
 findmnt -R /mnt              # optional: see what disko mounted
 # builds and installs everything (several GB of downloads; takes a while)
-sudo -E nixos-install --flake .#vm --no-root-passwd
+sudo nixos-install --flake .#vm --no-root-passwd \
+  --option extra-substituters https://cache.numtide.com \
+  --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
 sudo poweroff
 ```
 
-`--no-root-passwd`: root has no password; `jsm` is an admin and uses sudo.
+- `--no-root-passwd`: root has no password; `jsm` is an admin and uses sudo.
+- The `--option` lines add numtide's binary cache. The installed system has it
+  configured (`features/ai/assistants.nix`), but the installer doesn't, and
+  without it the AI tools get built from source, which can fail when an
+  upstream download server refuses connections.
+- If the install stops partway, fix the problem and run the same
+  `nixos-install` again: it resumes. After a reboot of the live system,
+  remount first with disko's `--mode mount` (mounts only, doesn't wipe).
 
 **5. First boot**: remove the ISO (VM details → SATA CDROM → disconnect), start
 the VM, and log in as `jsm` with password `changeme`. Then:
