@@ -20,8 +20,15 @@ in
         clojure
         babashka
         godot
-        gh
       ];
+      # GitHub CLI. `gh auth login` once per machine; git then uses that login
+      # for github.com over HTTPS (credential helper), so push/pull just work.
+      programs.gh = {
+        enable = true;
+        gitCredentialHelper.enable = true;
+        settings.git_protocol = "https";
+      };
+
       programs.mise = {
         enable = true;
         enableZshIntegration = true;
