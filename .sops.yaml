@@ -1,0 +1,26 @@
+# Who can decrypt which secrets. See secrets/README.md.
+#
+# Every key is an age public key:
+#   me:    age-keygen -y ~/.config/sops/age/keys.txt
+#   hosts: ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub   (run on the host)
+#
+# After editing this file: `just rekey`.
+keys:
+  - &jsm age1REPLACE_ME_personal_key
+  # - &fw13 age1...
+  # - &fwdesktop age1...
+  # - &vm age1...
+
+creation_rules:
+  # Shared by all machines
+  - path_regex: secrets/common\.yaml$
+    key_groups:
+      - age:
+          - *jsm
+          # - *fw13
+          # - *fwdesktop
+          # - *vm
+  # Per-host files, e.g. secrets/fwdesktop.yaml
+  # - path_regex: secrets/fwdesktop\.yaml$
+  #   key_groups:
+  #     - age: [*jsm, *fwdesktop]

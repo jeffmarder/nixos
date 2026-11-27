@@ -1,0 +1,267 @@
+# nixos
+
+All my machines, declared. NixOS + Home Manager, flake-parts, dendritic layout.
+
+| Host        | Machine                                          | Status            |
+| ----------- | ------------------------------------------------ | ----------------- |
+| `vm`        | libvirt/QEMU guest, laptop stack minus GPU stuff | test bed          |
+| `fw13`      | Framework 13, Ryzen AI 9 HX 370                  | replacing Arch    |
+| `fwdesktop` | Framework Desktop, Ryzen AI Max+ 395, 128 GB     | planned           |
+| `family`    | shared family PC, currently Arch                 | planned           |
+
+## How to read this repo
+
+Three layers, each a plain list you can read top to bottom:
+
+```
+host    = traits + users + roles + host settings    modules/hosts/<name>/default.nix
+user    = an account + that person's own setup      modules/users/<name>.nix
+role    = a bundle of features                      modules/roles/*.nix
+feature = one app/concern, system + user side       modules/features/**/*.nix
+```
+
+Plus `core` (modules/core/, every host gets it) and **traits**: what kind of
+machine (`laptop`, `vm-guest`), as opposed to roles: what it's used for.
+
+Roles: `workstation` (generic desktop, anyone's), `personal` (my machines only:
+NetBird, Mullvad, label printer, voice typing), `productivity`, `dev`,
+`gaming`, `ai`, `media`. A host can also import single features (`family` takes
+just `office` instead of all of `productivity`).
+
+**To see what a machine actually has**, don't read files, ask the config:
+
+```sh
+just aspects fw13            # every feature/role/trait it ends up with
+just show fw13               # + enabled services, programs, all packages (system & home)
+just compare fw13 fwdesktop  # exactly how two machines differ
+just why services.openssh.enable fw13   # which files set it, final value
+just drift                   # app-written changes in ./config not yet committed
+```
+
+These are computed from the evaluated config (`modules/flake/inventory.nix`),
+so they can't go stale the way notes or a mental model do.
+
+## Layout
+
+```
+flake.nix                 inputs only; outputs = every file under ./modules
+modules/
+  flake/                  plumbing: hosts -> nixosConfigurations, aspects view, inventory
+  meta/me.nix             facts used everywhere: repo path, timezone, locale
+  core/                   every host: nix, boot, users, network, ssh, secrets, shell, cli, HM
+  features/<area>/        one concern per file (plasma, ghostty, steam, framework, disk...)
+  users/                  people: jsm (admin), guest (template for family members)
+  roles/                  workstation, personal, productivity, dev, gaming, ai, media
+  traits/                 laptop, vm-guest
+  hosts/<name>/           default.nix (the manifest) + _hardware.nix
+config/                   writable app configs, symlinked into ~/.config (nvim, zed)
+secrets/                  sops-encrypted secrets (see secrets/README.md)
+justfile                  everyday commands
+```
+
+Every `.nix` file under `modules/` is loaded automatically
+([import-tree](https://github.com/vic/import-tree)); files or dirs starting
+with `_` are skipped (used for plain NixOS modules like `_hardware.nix`).
+Moving or renaming a file never breaks anything: names come from what the file
+defines, not where it lives.
+
+## Dendritic in one example
+
+A feature file defines named **aspects** for one or more module classes:
+
+```nix
+# modules/features/terminals/ghostty.nix
+{ config, ... }: {
+  flake.modules.nixos.ghostty.home-manager.sharedModules = [ config.aspects.homeManager.ghostty ];
+  flake.modules.homeManager.ghostty.programs.ghostty = { enable = true; settings = { ... }; };
+}
+```
+
+Roles and hosts import aspects by name from `config.aspects.<class>.<name>`
+(a de-duplicated view of `flake.modules`). Importing the NixOS half of a feature
+brings its Home Manager half along, so a host never wires the two up by hand.
+
+**Importing is enabling.** There are no `roles.gaming.enable` flags; a host
+lists what it has. Options exist only for real per-host knobs:
+`my.disk.device`, `my.framework.chargeLimit`, `my.localLlm.backend`.
+
+## Users
+
+A user file defines the account (`my.users.<name>`: full name, admin or not,
+SSH keys, extra groups) and that person's own Home Manager config. Add a person
+to a host by importing them. Two kinds of user-level config:
+
+- **Shared**: Home Manager parts of the host's features (shell, terminals,
+  Plasma settings) apply to *everyone* on that host.
+- **Personal**: what's in their user file applies only to them, on every host
+  they're on (mine: git identity, SSH hosts, syncthing).
+
+Per-host, per-person tweaks go in the host file:
+`home-manager.users.jsm.services.syncthing.enable = false;`
+
+New person: copy `modules/users/guest.nix` to `modules/users/<name>.nix`, edit
+the name, import `<name>` on the hosts they use.
+
+## Immutable vs. mutable config
+
+- **Immutable** (Home Manager module, read-only in the Nix store): apps that only
+  read config. zsh, starship, git, ssh, ghostty, kitty, helix, mpv, direnv.
+- **Managed but writable**: KDE via plasma-manager. Declared keys are reapplied
+  on every switch; anything else you change in System Settings sticks.
+- **Writable, tracked in git**: apps that rewrite their own config.
+  `my.mutableConfig.<dir> = "config/<dir>"` symlinks `~/.config/<dir>` into this
+  repo. Edits show up in `git status` (`just drift`): commit or revert. nvim, zed.
+- **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
+
+## Everyday
+
+```sh
+just switch          # apply this machine's config (shows a diff first)
+just diff fw13       # build any host and see what would change
+just update          # bump all inputs (nixpkgs etc.), show diff, then `just switch`
+just deploy fwdesktop
+just vm fw13         # boot any host's config in a throwaway VM
+```
+
+Rolling back: pick an older generation in the boot menu, or
+`sudo nixos-rebuild switch --rollback`.
+
+### Add things
+
+Scaffolding recipes create the file, stage it (flakes only see files git
+knows about), and print the one line you still add by hand:
+
+```sh
+just new-feature dev rust        # modules/features/dev/rust.nix
+just new-user alice "Alice Smith"
+just new-host laptop2
+just search obsidian             # nixpkgs (pinned) + Flathub
+just has firefox                 # which hosts/users have it, and what adds it
+```
+
+- **An app to a role**: add it to the relevant feature file, or create
+  `modules/features/<area>/<app>.nix` and list it in a role.
+- **A role**: `modules/roles/<role>.nix` importing features; add it to hosts.
+- **A person**: copy `modules/users/guest.nix` (see Users above).
+- **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
+  It shows up as `nixosConfigurations.<dirname>` automatically.
+
+## Installing
+
+How it works: boot the NixOS installer but **don't use its installer**. From a
+terminal, with this repo in hand:
+
+1. **disko** reads the host's disk layout from this flake
+   (`features/system/disk.nix`), then wipes, partitions, formats and mounts
+   the disk at `/mnt`. This replaces the installer's partitioning step.
+2. **nixos-install** builds the host's whole config (system + Home Manager)
+   onto `/mnt`, including the bootloader.
+3. Reboot into the finished system. Nothing is configured by hand afterwards.
+
+Flakes only see files git tracks: commit (or at least `git add -A`) before
+using the repo anywhere.
+
+### Trying it in a VM (host `vm`)
+
+**1. Create the VM** (virt-manager on the current machine):
+
+- New VM → local install media → the NixOS ISO (graphical or minimal).
+- Memory 8192 MB, 4 CPUs. Disk: **80 GB**, the config expects it at `/dev/vda`.
+- Tick **Customize configuration before install**, then:
+  - Overview → Firmware: **UEFI** (the plain `OVMF_CODE` one, *not* `secboot`;
+    systemd-boot isn't signed until Secure Boot is set up).
+  - Disk → bus **VirtIO** (that's what makes it `/dev/vda`).
+  - Video → **Virtio**. Optional: Display Spice → OpenGL on, Listen type None,
+    for smoother Plasma.
+- Begin installation.
+
+**2. In the live system**, open a terminal (on the graphical ISO, close the
+installer window if it opens):
+
+```sh
+passwd                       # set a password for the `nixos` user (for SSH)
+sudo systemctl start sshd
+ip -4 addr                   # note the 192.168.122.x address
+lsblk                        # confirm the disk is vda
+```
+
+**3. Copy the repo in** from the machine running virt-manager:
+
+```sh
+rsync -a --exclude result ~/Work/nixos/ nixos@192.168.122.x:nixos/
+```
+
+**4. Partition and install**, back in the VM:
+
+```sh
+cd ~/nixos
+export NIX_CONFIG="experimental-features = nix-command flakes"
+# wipes /dev/vda, creates ESP + btrfs subvolumes, mounts them at /mnt
+sudo -E nix run github:nix-community/disko/latest -- --mode destroy,format,mount --flake .#vm
+findmnt -R /mnt              # optional: see what disko mounted
+# builds and installs everything (several GB of downloads; takes a while)
+sudo -E nixos-install --flake .#vm --no-root-passwd
+sudo poweroff
+```
+
+`--no-root-passwd`: root has no password; `jsm` is an admin and uses sudo.
+
+**5. First boot**: remove the ISO (VM details → SATA CDROM → disconnect), start
+the VM, and log in as `jsm` with password `changeme`. Then:
+
+```sh
+passwd                       # pick a real password
+```
+
+**6. Put the repo where the config expects it** (`my.flakePath`, used by `nh`
+and the writable nvim/zed configs). The VM already trusts your SSH key, so
+from the host:
+
+```sh
+rsync -a --exclude result ~/Work/nixos/ jsm@192.168.122.x:Work/nixos/
+```
+
+**7. Look around and make a change**, in the VM:
+
+```sh
+cd ~/Work/nixos
+just aspects                 # what this machine is made of
+just show | less             # everything on it
+# edit something (e.g. add a package to a feature), then:
+just switch                  # shows the diff, applies it
+```
+
+Roll back any time: pick an older generation in the boot menu.
+
+Optional rehearsals: pass the label printer through (VM details → Add Hardware
+→ USB Host Device) and print a test label; set up secrets with the VM's host
+key (`secrets/README.md`); try `secure-boot` with the `secboot` firmware.
+
+### Real hardware (fw13, fwdesktop)
+
+Same flow, booted from a USB stick, with these differences:
+
+- Before step 4: set `my.disk.device` to the `/dev/disk/by-id/...` path (`ls -l
+  /dev/disk/by-id/`), and paste the useful parts of
+  `nixos-generate-config --no-filesystems --show-hardware-config` into the
+  host's `_hardware.nix`. Commit those.
+- disko will ask for the LUKS passphrase (that's the disk encryption password
+  you type at boot until TPM2 unlock is set up).
+- Secrets on first boot: pre-create the SSH host key in `/mnt` and rekey
+  before `nixos-install` (`secrets/README.md`).
+- Back up the old system first: disko destroys the disk.
+- After first boot: Secure Boot (`features/system/secure-boot.nix`), then
+  TPM2 unlock (`features/system/disk.nix`).
+
+## Open TODOs
+
+- [ ] `my.disk.device`: switch to `/dev/disk/by-id/...` paths on real hardware
+- [ ] Secrets: create age key + `secrets/common.yaml` (ControlD resolver, Wi-Fi passwords), move user password into sops
+- [ ] Wi-Fi: list networks in `features/network/wifi.nix`
+- [ ] Secure Boot + TPM2 on fw13 and fwdesktop
+- [x] Brother QL-1100 label printer: packaged + CUPS queue (features/desktop/label-printer.nix)
+- [ ] Label printer: set `my.labelPrinter.deviceUri` if `lpinfo -v` shows a serial-specific URI
+- [ ] family: hardware (`fastfetch`), disk, real accounts for family members
+- [ ] Borg: declarative `services.borgbackup.jobs` (template in features/productivity/backup.nix)
+- [ ] Plasma: import shortcuts/panels with `rc2nix` from the Arch install
+- [ ] fwdesktop: verify ROCm on gfx1151 vs. Vulkan; remote builder + binary cache for fw13

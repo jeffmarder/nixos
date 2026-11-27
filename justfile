@@ -1,0 +1,245 @@
+# Run `just` to list recipes. `h` defaults to this machine's hostname.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+host := `uname -n`
+
+default:
+    @just --list --unsorted
+
+# ---- understand ------------------------------------------------------------
+
+# Everything on a host: aspects, enabled services/programs, packages
+show h=host:
+    nix eval --json .#inventory.{{ h }} | jq
+
+# Just the aspects (features, roles, traits) a host ends up with
+aspects h=host:
+    @nix eval --json .#inventory.{{ h }}.aspects | jq -r '.[]' | column
+
+# How two hosts differ: just compare fw13 fwdesktop
+compare a b:
+    @diff --color=always -u \
+      <(nix eval --json .#inventory.{{ a }} | jq 'del(.host)') \
+      <(nix eval --json .#inventory.{{ b }} | jq 'del(.host)') || true
+
+# Which files set an option, and its final value: just why services.openssh.enable
+why option h=host:
+    @nix eval --json .#nixosConfigurations.{{ h }}.options.{{ option }}.files \
+      | jq -r '.[]' | sed -E 's|^/nix/store/[^/]+-source/||'
+    @echo "= $(nix eval --json .#nixosConfigurations.{{ h }}.config.{{ option }})"
+
+# Explore a host's config interactively (try: config.services.<TAB>)
+repl h=host:
+    nix repl .#nixosConfigurations.{{ h }}
+
+# Uncommitted changes apps made to their writable configs in ./config
+drift:
+    @git status --short config/ && git diff --stat config/
+
+# Which hosts/users have a package, and what adds it: just has firefox [host]
+has pkg h="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pkg={{ quote(pkg) }}
+    [[ "$pkg" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "not a package name: $pkg" >&2; exit 1; }
+    hosts={{ quote(h) }}
+    [[ -n "$hosts" ]] || hosts=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]')
+    for host in $hosts; do
+      nix eval --json ".#lib.whereIs.$host" --apply "f: f \"$pkg\"" | jq -r --arg h "$host" --arg pkg "$pkg" '
+        def where: sub("^/nix/store/[^/]+-source/"; "")
+          | sub(", via option flake\\.modules\\.[^.]+\\.(?<a>.*)$"; "  (aspect \(.a))")
+          | if startswith("nixos/") then "nixpkgs: " + . + "  (enabled by a NixOS option)" else . end;
+        if (.system + .home + .homePrograms + .flatpaks | length) == 0 then "\($h): -"
+        else "\($h):",
+          (.system[] | "  system   <- \(where)"),
+          (.homePrograms[] as $u | "  home     <- user \($u): programs.\($pkg).enable"),
+          ((.home - .homePrograms)[] | "  home     <- user \(.)"),
+          (.flatpaks[] | "  flatpak  <- \(.)")
+        end'
+    done
+    echo "files mentioning '$pkg':"
+    grep -rlw --include='*.nix' --exclude-dir=flake -- "$pkg" modules | sed 's/^/  /' || echo "  (none)"
+
+# Search nixpkgs (your pinned version) and Flathub: just search obsidian
+search term:
+    @NIXPKGS_ALLOW_UNFREE=1 nix search --impure --inputs-from . nixpkgs {{ quote(term) }} 2> >(grep -v 'evaluation warning' >&2)
+    @if command -v flatpak >/dev/null; then echo "--- Flathub"; flatpak search {{ quote(term) }}; fi
+
+# ---- create ----------------------------------------------------------------
+
+# New person: just new-user alice "Alice Smith"   (then import `alice` on a host)
+new-user name fullname=name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{ quote(name) }}; full={{ quote(fullname) }}
+    [[ "$name" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "invalid username: $name (lowercase, digits, - _)" >&2; exit 1; }
+    [[ "$full" != *'"'* && "$full" != *'\'* ]] || { echo "full name can't contain \" or \\" >&2; exit 1; }
+    file="modules/users/$name.nix"
+    just _check-new "$name" "$file"
+    cat > "$file" <<EOF
+    # $full. Import \`$name\` on a host to give them an account there.
+    { config, ... }:
+    let
+      top = config;
+    in
+    {
+      flake.modules.nixos.$name = {
+        my.users.$name = {
+          fullName = "$full";
+          # admin = true; # can sudo and change the system
+          # sshKeys = [ "ssh-ed25519 AAAA..." ];
+        };
+        home-manager.users.$name.imports = [ top.aspects.homeManager.$name ];
+      };
+
+      # Only for $full, on every host they're on.
+      flake.modules.homeManager.$name =
+        { pkgs, ... }:
+        {
+          # home.packages = with pkgs; [ ];
+        };
+    }
+    EOF
+    just _created "$file" "add \`$name\` to a host's imports, under '# who uses it'"
+
+# New feature: just new-feature dev rust   (then add `rust` to a role or host)
+new-feature area name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    area={{ quote(area) }}; name={{ quote(name) }}
+    [[ "$area" =~ ^[a-z][a-z0-9-]*$ && "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "use lowercase names: just new-feature <area> <name>" >&2; exit 1; }
+    file="modules/features/$area/$name.nix"
+    just _check-new "$name" "$file"
+    mkdir -p "modules/features/$area"
+    cat > "$file" <<EOF
+    # $name: TODO one line on what this is.
+    { config, ... }:
+    let
+      top = config;
+    in
+    {
+      # System side: packages for everyone, services, firewall, groups (my.userGroups).
+      flake.modules.nixos.$name =
+        { pkgs, ... }:
+        {
+          environment.systemPackages = with pkgs; [
+          ];
+          # Brings the Home Manager side along. Delete this line and the block
+          # below if the feature has no per-user config.
+          home-manager.sharedModules = [ top.aspects.homeManager.$name ];
+        };
+
+      # User side, for every user on the host: programs.<app> config, dotfiles.
+      flake.modules.homeManager.$name =
+        { pkgs, ... }:
+        {
+          # programs.<app>.enable = true;
+        };
+    }
+    EOF
+    just _created "$file" "add \`$name\` to a role in modules/roles/ (or a host's imports)"
+
+# New host: just new-host laptop2   (then fill in hardware + disk)
+new-host name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name={{ quote(name) }}
+    [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "invalid hostname: $name (lowercase, digits, -)" >&2; exit 1; }
+    dir="modules/hosts/$name"
+    [[ ! -e "$dir" ]] || { echo "$dir already exists" >&2; exit 1; }
+    mkdir -p "$dir"
+    cat > "$dir/default.nix" <<EOF
+    # $name: TODO what machine this is.
+    { config, ... }:
+    {
+      configurations.nixos.$name.module = {
+        imports =
+          with config.aspects.nixos;
+          [
+            # what kind of machine (+ laptop, framework, ...)
+            core
+            disk
+            # who uses it
+            jsm
+            # what it's for
+            workstation
+          ]
+          ++ [ ./_hardware.nix ];
+
+        # ---- host-specific settings ----------------------------------------
+        my.disk.device = "/dev/disk/by-id/TODO";
+      };
+    }
+    EOF
+    cat > "$dir/_hardware.nix" <<EOF
+    # Replace with the relevant parts of, on the machine itself:
+    #   nixos-generate-config --no-filesystems --show-hardware-config
+    {
+      hardware.enableRedistributableFirmware = true;
+    }
+    EOF
+    git add --intent-to-add "$dir/default.nix" "$dir/_hardware.nix"
+    echo "created $dir/default.nix and $dir/_hardware.nix"
+    echo "next: fill in _hardware.nix and my.disk.device, adjust imports, then: just diff $name"
+
+# (helper) refuse to overwrite a file or reuse an aspect name
+_check-new name file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ ! -e {{ quote(file) }} ]] || { echo {{ quote(file) }} already exists >&2; exit 1; }
+    if grep -rqE 'flake\.modules\.(nixos|homeManager)\.{{ name }}([ .=]|$)' modules; then
+      echo "'{{ name }}' is already an aspect (a feature, role or user); pick another name" >&2; exit 1
+    fi
+
+# (helper) stage a new file so the flake can see it, and say what's next
+_created file next:
+    @git add --intent-to-add {{ quote(file) }}
+    @echo created {{ quote(file) }}
+    @echo next: {{ quote(next) }}
+
+# ---- change ----------------------------------------------------------------
+
+# Build a host and show what would change, without activating
+diff h=host:
+    nh os build . --hostname {{ h }}
+
+# Build and activate this machine (now and on next boot)
+switch:
+    nh os switch .
+
+# Activate until next reboot only, for trying something risky
+test:
+    nh os test .
+
+# Update all flake inputs, then show what changed
+update:
+    nix flake update
+    just diff
+
+# Build here, activate on another machine over SSH: just deploy fwdesktop
+deploy h:
+    nixos-rebuild switch --flake .#{{ h }} --target-host {{ h }} --sudo
+
+# Boot a host's config in a throwaway QEMU VM: just vm fw13
+vm h="vm":
+    nixos-rebuild build-vm --flake .#{{ h }}
+    ./result/bin/run-{{ h }}-vm
+
+# ---- maintain --------------------------------------------------------------
+
+# Evaluate every host and run checks
+check:
+    nix flake check
+
+# Format all Nix files
+fmt:
+    nix fmt
+
+# Edit encrypted secrets
+secrets file="secrets/common.yaml":
+    sops {{ file }}
+
+# Re-encrypt all secrets after adding a key to .sops.yaml
+rekey:
+    for f in secrets/*.yaml; do sops updatekeys -y "$f"; done
