@@ -44,6 +44,13 @@
       }
     ];
 
+    # Tiling (Meta+T) needs nothing here: my 25/50/25 three-column layout is
+    # KWin's built-in default for every desktop and screen.
+    kwin.virtualDesktops = {
+      number = 4;
+      rows = 1;
+    };
+
     krunner = {
       position = "center";
       historyBehavior = "disabled";
@@ -83,6 +90,19 @@
 
     configFile = {
       kdeglobals.General.BrowserApplication = "vivaldi-stable.desktop";
+
+      # No hot corner: the mouse in the top-left corner doesn't open Overview
+      # (9 = no screen edge). Meta+W still does.
+      kwinrc."Effect-overview".BorderActivate = 9;
+
+      # Per-app notification settings (System Settings > Notifications).
+      # kitty: no popups, nothing kept in history, no badge on its icon.
+      plasmanotifyrc."Applications/kitty" = {
+        Seen = true;
+        ShowPopups = false;
+        ShowInHistory = false;
+        ShowBadges = false;
+      };
 
       krunnerrc = {
         General.RetainPriorSearch = false;
