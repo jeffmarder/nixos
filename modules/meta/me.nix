@@ -10,7 +10,7 @@
   config.my = {
     # Where this repo is checked out on every machine. Used by `nh` and by
     # the mutable dotfiles in ./config (see modules/core/mutable-config.nix).
-    flakePath = "/home/jsm/Work/nixos";
+    flakePath = "/home/jsm/nixos";
 
     timeZone = "America/New_York";
     locale = "en_US.UTF-8";

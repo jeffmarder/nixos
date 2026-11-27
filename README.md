@@ -137,7 +137,7 @@ Rolling back: pick an older generation in the boot menu, or
 ### Automatic updates
 
 Every machine updates itself like a Chromebook (`modules/core/auto-upgrade.nix`).
-The rule is simple: **the machine runs what's in `~/Work/nixos`.**
+The rule is simple: **the machine runs what's in `~/nixos`.**
 
 - Every night around 04:00 (or at the next boot/wake if it was off) it does
   what `just update` does: refreshes `flake.lock` in the repo to the latest
@@ -217,11 +217,15 @@ ip -4 addr                   # note the 192.168.122.x address
 lsblk                        # confirm the disk is vda
 ```
 
-**3. Copy the repo in** from the machine running virt-manager:
+**3. Get the repo** (it's on GitHub: `jeffmarder/nixos`):
 
 ```sh
-rsync -a --exclude result ~/Work/nixos/ nixos@192.168.122.x:nixos/
+git clone https://github.com/jeffmarder/nixos ~/nixos
 ```
+
+If the repo is private, either sign in first (`nix-shell -p gh`, then
+`gh auth login`, then `gh repo clone jeffmarder/nixos ~/nixos`), or copy it
+from another machine over SSH: `scp -r ~/nixos nixos@192.168.122.x:`.
 
 **4. Partition and install**, back in the VM:
 
@@ -255,18 +259,17 @@ the VM, and log in as `jsm` with password `changeme`. Then:
 passwd                       # pick a real password
 ```
 
-**6. Put the repo where the config expects it** (`my.flakePath`, used by `nh`
-and the writable nvim/zed configs). The VM already trusts your SSH key, so
-from the host:
+**6. Put the repo where the config expects it**: `~/nixos` (`my.flakePath`,
+used by `nh`, automatic updates and the writable nvim/zed configs):
 
 ```sh
-rsync -a --exclude result ~/Work/nixos/ jsm@192.168.122.x:Work/nixos/
+git clone https://github.com/jeffmarder/nixos ~/nixos   # (or gh repo clone, if private)
 ```
 
 **7. Look around and make a change**, in the VM:
 
 ```sh
-cd ~/Work/nixos
+cd ~/nixos
 just aspects                 # what this machine is made of
 just show | less             # everything on it
 # edit something (e.g. add a package to a feature), then:

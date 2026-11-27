@@ -1,5 +1,5 @@
 # Chromebook-style updates. Every night the machine does what `just update`
-# does in ~/Work/nixos (refresh flake.lock to the latest nixpkgs, Home Manager,
+# does in ~/nixos (refresh flake.lock to the latest nixpkgs, Home Manager,
 # ...), builds the result, and makes it the default for the *next boot*.
 # Nothing changes under a running session; a notification says when a
 # restart will finish updating.
