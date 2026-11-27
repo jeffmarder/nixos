@@ -23,6 +23,10 @@ in
   flake.modules.homeManager.core =
     { lib, ... }:
     {
+      # plasma-manager for everyone: anyone can declare their own KDE settings
+      # (programs.plasma.*) in their user file. Inert until they do.
+      imports = [ inputs.plasma-manager.homeModules.plasma-manager ];
+
       home.stateVersion = lib.mkDefault "26.11";
       programs.home-manager.enable = true;
       xdg.enable = true;

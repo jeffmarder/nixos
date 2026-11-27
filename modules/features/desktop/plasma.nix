@@ -1,16 +1,31 @@
-# KDE Plasma 6 on Wayland + the KDE apps I use.
+# KDE Plasma 6 on Wayland + the KDE apps I use (system side only).
 #
-# plasma-manager writes KDE's config files on each activation instead of
-# replacing them with read-only links, so System Settings still works. What's
-# declared here wins on the next switch; everything else stays yours to click.
-# To pull current settings into Nix:  nix run github:nix-community/plasma-manager -- rc2nix
-{ config, inputs, ... }:
-let
-  top = config;
-in
+# How Plasma *looks and behaves* is personal: each person's settings live in
+# their user files (mine: modules/users/jsm/plasma.nix), via plasma-manager,
+# which every user has (modules/core/home-manager.nix).
 {
   flake.modules.nixos.plasma =
-    { pkgs, ... }:
+    { lib, pkgs, ... }:
+    let
+      # From the app menu, btrfs-assistant runs through pkexec, which resets
+      # PATH to /usr/bin:/bin:..., directories that are empty on NixOS. It then
+      # can't find findmnt/btrfs and quits silently (sudo from a terminal
+      # worked). Give its launcher a real PATH. Same store path, so the polkit
+      # rule still matches. (Worth sending upstream to nixpkgs.)
+      btrfs-assistant = pkgs.btrfs-assistant.overrideAttrs (old: {
+        nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeWrapper ];
+        postFixup = (old.postFixup or "") + ''
+          wrapProgram $out/bin/btrfs-assistant --prefix PATH : ${
+            lib.makeBinPath [
+              pkgs.coreutils
+              pkgs.diffutils
+              pkgs.util-linux
+              pkgs.btrfs-progs
+            ]
+          }
+        '';
+      });
+    in
     {
       services.desktopManager.plasma6.enable = true;
       services.displayManager.sddm = {
@@ -35,46 +50,9 @@ in
         kwalletmanager
         ffmpegthumbs
         kdegraphics-thumbnailers
-        pkgs.btrfs-assistant
+        btrfs-assistant
         pkgs.mission-center
       ];
-
-      home-manager.sharedModules = [ top.aspects.homeManager.plasma ];
     };
 
-  flake.modules.homeManager.plasma = {
-    imports = [ inputs.plasma-manager.homeModules.plasma-manager ];
-
-    programs.plasma = {
-      enable = true;
-      workspace.lookAndFeel = "org.kde.breezetwilight.desktop";
-
-      configFile = {
-        kdeglobals.General.BrowserApplication = "vivaldi-stable.desktop";
-
-        # from ~/.dotfiles/krunner
-        krunnerrc = {
-          General = {
-            FreeFloating = true;
-            RetainPriorSearch = false;
-            historyBehavior = "Disabled";
-          };
-          Plugins = {
-            baloosearchEnabled = true;
-            browserhistoryEnabled = false;
-            browsertabsEnabled = false;
-            krunner_appstreamEnabled = false;
-            krunner_bookmarksrunnerEnabled = false;
-            krunner_katesessionsEnabled = false;
-            krunner_konsoleprofilesEnabled = false;
-            krunner_recentdocumentsEnabled = false;
-            krunner_webshortcutsEnabled = false;
-            "org.kde.activities2Enabled" = false;
-          };
-          "Plugins/Favorites".plugins =
-            "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
-        };
-      };
-    };
-  };
 }

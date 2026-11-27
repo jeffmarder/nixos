@@ -217,6 +217,23 @@ update:
     nix flake update
     just diff
 
+# Automatic updates: last run, restart pending?, next run
+update-status:
+    #!/usr/bin/env bash
+    echo "last successful update: $(cat /var/lib/auto-upgrade/last-success 2>/dev/null || echo never)"
+    if [ "$(readlink -f /run/current-system)" != "$(readlink -f /nix/var/nix/profiles/system)" ]; then
+      echo "restart pending:        yes, restart to finish updating"
+    else
+      echo "restart pending:        no"
+    fi
+    git diff --quiet flake.lock && echo "flake.lock:             committed" \
+      || echo "flake.lock:             updated, not committed yet (git commit flake.lock)"
+    systemctl list-timers auto-upgrade.timer --no-pager | head -2
+    if systemctl is-failed --quiet auto-upgrade.service; then
+      echo; echo "LAST RUN FAILED (nothing changed):"
+      journalctl -u auto-upgrade.service -n 25 --no-pager
+    fi
+
 # Build here, activate on another machine over SSH: just deploy fwdesktop
 deploy h:
     nixos-rebuild switch --flake .#{{ h }} --target-host {{ h }} --sudo

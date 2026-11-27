@@ -50,7 +50,7 @@ modules/
   meta/me.nix             facts used everywhere: repo path, timezone, locale
   core/                   every host: nix, boot, users, network, ssh, secrets, shell, cli, HM
   features/<area>/        one concern per file (plasma, ghostty, steam, framework, disk...)
-  users/                  people: jsm (admin), guest (template for family members)
+  users/                  people: jsm/ (admin; default.nix + plasma.nix), guest.nix (template)
   roles/                  workstation, personal, productivity, dev, gaming, ai, media
   traits/                 laptop, vm-guest
   hosts/<name>/           default.nix (the manifest) + _hardware.nix
@@ -93,8 +93,13 @@ to a host by importing them. Two kinds of user-level config:
 
 - **Shared**: Home Manager parts of the host's features (shell, terminals,
   Plasma settings) apply to *everyone* on that host.
-- **Personal**: what's in their user file applies only to them, on every host
-  they're on (mine: git identity, SSH hosts, syncthing).
+- **Personal**: what's in their user file(s) applies only to them, on every
+  host they're on. Mine: git identity, SSH hosts, syncthing, ControlD
+  functions (`users/jsm/default.nix`) and my whole Plasma setup: theme, fonts,
+  touchpad, panel and app menu, KRunner (`users/jsm/plasma.nix`).
+
+A person can be one file (`guest.nix`) or a folder whose files all add to
+the same aspect (`jsm/`).
 
 Per-host, per-person tweaks go in the host file:
 `home-manager.users.jsm.services.syncthing.enable = false;`
@@ -106,8 +111,10 @@ the name, import `<name>` on the hosts they use.
 
 - **Immutable** (Home Manager module, read-only in the Nix store): apps that only
   read config. zsh, starship, git, ssh, ghostty, kitty, helix, mpv, direnv.
-- **Managed but writable**: KDE via plasma-manager. Declared keys are reapplied
-  on every switch; anything else you change in System Settings sticks.
+- **Managed but writable**: KDE via plasma-manager, per person. Declared keys
+  are reapplied on every switch; anything else you change in System Settings
+  sticks. The panel layout is the exception: it's rebuilt from the
+  declaration when that changes.
 - **Writable, tracked in git**: apps that rewrite their own config.
   `my.mutableConfig.<dir> = "config/<dir>"` symlinks `~/.config/<dir>` into this
   repo. Edits show up in `git status` (`just drift`): commit or revert. nvim, zed.
@@ -119,12 +126,37 @@ the name, import `<name>` on the hosts they use.
 just switch          # apply this machine's config (shows a diff first)
 just diff fw13       # build any host and see what would change
 just update          # bump all inputs (nixpkgs etc.), show diff, then `just switch`
+just update-status   # automatic updates: last run, restart pending?, next run
 just deploy fwdesktop
 just vm fw13         # boot any host's config in a throwaway VM
 ```
 
 Rolling back: pick an older generation in the boot menu, or
 `sudo nixos-rebuild switch --rollback`.
+
+### Automatic updates
+
+Every machine updates itself like a Chromebook (`modules/core/auto-upgrade.nix`).
+The rule is simple: **the machine runs what's in `~/Work/nixos`.**
+
+- Every night around 04:00 (or at the next boot/wake if it was off) it does
+  what `just update` does: refreshes `flake.lock` in the repo to the latest
+  versions, then builds the system, at idle priority, on AC power only for
+  laptops.
+- The new system becomes the default for the **next boot**; nothing changes
+  in a running session. A notification says "Restart to finish updating".
+- `git status` then shows `flake.lock` modified. Commit it whenever you like.
+- If the build fails, `flake.lock` is put back and nothing changes (admins get
+  a notification).
+- Like `just switch`, it builds the files as they are, uncommitted edits
+  included.
+- `just update-status` shows the last run, whether a restart is pending, and
+  the next run.
+
+Two machines each update their own `flake.lock`. If `git pull` complains
+about it, `git checkout flake.lock` and pull; the next update catches up.
+Turn it off per host with `my.autoUpgrade.enable = false`; change the time
+with `my.autoUpgrade.dates`.
 
 ### Add things
 
