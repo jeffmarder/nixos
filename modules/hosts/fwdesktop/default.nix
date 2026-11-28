@@ -49,5 +49,12 @@
     ];
 
     services.openssh.openFirewall = true; # remote deploys: just deploy fwdesktop
+
+    # LACT: GPU monitoring and control GUI (clocks, temps, usage, power
+    # profile, e.g. "compute" while running models). Its settings stay in the
+    # app (/etc/lact/config.yaml), not here, so the GUI can save them.
+    # Overclocking/undervolting (hardware.amdgpu.overdrive) is left off: the
+    # iGPU's power limits are managed by the firmware.
+    services.lact.enable = true;
   };
 }
