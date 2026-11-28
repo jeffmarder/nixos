@@ -107,7 +107,12 @@
     ];
 
     configFile = {
-      kdeglobals.General.BrowserApplication = "vivaldi-stable.desktop";
+      kdeglobals.General = {
+        BrowserApplication = "vivaldi-stable.desktop";
+        # Default terminal (Dolphin's "Open Terminal", Kickoff's terminal apps).
+        TerminalApplication = "kitty";
+        TerminalService = "kitty.desktop";
+      };
 
       # Background services (System Settings > Background Services).
       kded5rc = {

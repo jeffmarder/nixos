@@ -4,40 +4,50 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 host := `uname -n`
 
+# Bare `just`: the `sys` menu when it's installed and interactive, else the list
+[private]
 default:
-    @just --list --unsorted
+    #!/usr/bin/env bash
+    if command -v sys >/dev/null && [ -t 0 ]; then exec sys; else just --list --unsorted; fi
 
 # ---- understand ------------------------------------------------------------
 
 # Everything on a host: aspects, enabled services/programs, packages
+[group('look')]
 show h=host:
     nix eval --json .#inventory.{{ h }} | jq
 
 # Just the aspects (features, roles, traits) a host ends up with
+[group('look')]
 aspects h=host:
     @nix eval --json .#inventory.{{ h }}.aspects | jq -r '.[]' | column
 
 # How two hosts differ: just compare fw13 fwdesktop
+[group('look')]
 compare a b:
     @diff --color=always -u \
       <(nix eval --json .#inventory.{{ a }} | jq 'del(.host)') \
       <(nix eval --json .#inventory.{{ b }} | jq 'del(.host)') || true
 
 # Which files set an option, and its final value: just why services.openssh.enable
+[group('look')]
 why option h=host:
     @nix eval --json .#nixosConfigurations.{{ h }}.options.{{ option }}.files \
       | jq -r '.[]' | sed -E 's|^/nix/store/[^/]+-source/||'
     @echo "= $(nix eval --json .#nixosConfigurations.{{ h }}.config.{{ option }})"
 
 # Explore a host's config interactively (try: config.services.<TAB>)
+[group('tools')]
 repl h=host:
     nix repl .#nixosConfigurations.{{ h }}
 
 # Uncommitted changes apps made to their writable configs in ./config
+[group('look')]
 drift:
     @git status --short config/ && git diff --stat config/
 
 # Which hosts/users have a package, and what adds it: just has firefox [host]
+[group('look')]
 has pkg h="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -62,6 +72,7 @@ has pkg h="":
     grep -rlw --include='*.nix' --exclude-dir=flake -- "$pkg" modules | sed 's/^/  /' || echo "  (none)"
 
 # Search nixpkgs (your pinned version) and Flathub: just search obsidian
+[group('look')]
 search term:
     @NIXPKGS_ALLOW_UNFREE=1 nix search --impure --inputs-from . nixpkgs {{ quote(term) }} 2> >(grep -v 'evaluation warning' >&2)
     @if command -v flatpak >/dev/null; then echo "--- Flathub"; flatpak search {{ quote(term) }}; fi
@@ -69,6 +80,7 @@ search term:
 # ---- create ----------------------------------------------------------------
 
 # New person: just new-user alice "Alice Smith"   (then import `alice` on a host)
+[group('create')]
 new-user name fullname=name:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -104,6 +116,7 @@ new-user name fullname=name:
     just _created "$file" "add \`$name\` to a host's imports, under '# who uses it'"
 
 # New feature: just new-feature dev rust   (then add `rust` to a role or host)
+[group('create')]
 new-feature area name:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -141,6 +154,7 @@ new-feature area name:
     just _created "$file" "add \`$name\` to a role in modules/roles/ (or a host's imports)"
 
 # New host: just new-host laptop2   (then fill in hardware + disk)
+[group('create')]
 new-host name:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -201,23 +215,28 @@ _created file next:
 # ---- change ----------------------------------------------------------------
 
 # Build a host and show what would change, without activating
+[group('change')]
 diff h=host:
     nh os build . --hostname {{ h }}
 
 # Build and activate this machine (now and on next boot)
+[group('change')]
 switch:
     nh os switch .
 
 # Activate until next reboot only, for trying something risky
+[group('change')]
 test:
     nh os test .
 
 # Update all flake inputs, then show what changed
+[group('change')]
 update:
     nix flake update
     just diff
 
 # Automatic updates: last run, restart pending?, next run
+[group('look')]
 update-status:
     #!/usr/bin/env bash
     echo "last successful update: $(cat /var/lib/auto-upgrade/last-success 2>/dev/null || echo never)"
@@ -235,10 +254,13 @@ update-status:
     fi
 
 # Build here, activate on another machine over SSH: just deploy fwdesktop
+[group('change')]
+[confirm('Build here and switch that machine over SSH?')]
 deploy h:
     nixos-rebuild switch --flake .#{{ h }} --target-host {{ h }} --sudo
 
 # Boot a host's config in a throwaway QEMU VM: just vm fw13
+[group('change')]
 vm h="vm":
     nixos-rebuild build-vm --flake .#{{ h }}
     ./result/bin/run-{{ h }}-vm
@@ -246,10 +268,13 @@ vm h="vm":
 # ---- disk encryption -------------------------------------------------------
 
 # Which unlock methods this machine's disk has (passphrase, TPM, recovery key)
+[group('encryption')]
 encryption-status:
     sudo systemd-cryptenroll /dev/disk/by-partlabel/disk-main-root
 
 # Unlock via the TPM, tied to Secure Boot. With a PIN: just enroll-tpm pin
+[group('encryption')]
+[confirm('Replace the TPM unlock enrollment on this disk?')]
 enroll-tpm pin="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -263,23 +288,29 @@ enroll-tpm pin="":
     sudo systemd-cryptenroll "${args[@]}" /dev/disk/by-partlabel/disk-main-root
 
 # Create a recovery key. It's printed once: store it in Bitwarden.
+[group('encryption')]
 recovery-key:
     sudo systemd-cryptenroll --recovery-key /dev/disk/by-partlabel/disk-main-root
 
 # ---- maintain --------------------------------------------------------------
 
 # Evaluate every host and run checks
+[group('tools')]
 check:
     nix flake check
 
 # Format all Nix files
+[group('tools')]
 fmt:
     nix fmt
 
 # Edit encrypted secrets
+[group('tools')]
 secrets file="secrets/common.yaml":
     sops {{ file }}
 
 # Re-encrypt all secrets after adding a key to .sops.yaml
+[group('tools')]
+[confirm('Re-encrypt every secrets file for the keys in .sops.yaml?')]
 rekey:
     for f in secrets/*.yaml; do sops updatekeys -y "$f"; done

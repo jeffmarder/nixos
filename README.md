@@ -122,6 +122,12 @@ the name, import `<name>` on the hosts they use.
 
 ## Everyday
 
+**`sys`** (or "System" in the app menu, or bare `just`) opens a menu of
+everything below: a status header (updates, restart pending, repo state), a
+searchable list of recipes by group, prompts for their arguments. `sys switch`
+etc. runs a recipe directly from any folder. The menu reads the justfile, so
+new recipes appear in it automatically.
+
 ```sh
 just switch          # apply this machine's config (shows a diff first)
 just diff fw13       # build any host and see what would change

@@ -6,6 +6,16 @@
     {
       home.packages = with pkgs; [
         bitwarden-desktop
+        # "System" in the app menu: the `sys` menu (modules/core/sys.nix) in kitty.
+        (makeDesktopItem {
+          name = "sys";
+          desktopName = "System";
+          genericName = "NixOS configuration";
+          comment = "Update, inspect and change this machine's configuration";
+          exec = "kitty --title System sys";
+          icon = "nix-snowflake";
+          categories = [ "System" ];
+        })
       ];
     };
 }
