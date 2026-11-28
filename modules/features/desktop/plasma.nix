@@ -39,6 +39,10 @@
     in
     {
       services.desktopManager.plasma6.enable = true;
+      # Not on NixOS: software comes from this repo, Flatpaks from nix-flatpak
+      # (anything installed in Discover is removed on the next switch),
+      # firmware from `fwupdmgr`.
+      environment.plasma6.excludePackages = [ pkgs.kdePackages.discover ];
       services.displayManager.sddm = {
         enable = true;
         wayland.enable = true;
