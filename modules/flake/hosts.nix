@@ -9,14 +9,15 @@
   ...
 }:
 let
-  # Each channel is a matching nixpkgs + Home Manager pair (see flake.nix).
+  # Each channel is a matching nixpkgs + Home Manager + Stylix set (see flake.nix).
   channels = {
     stable = {
       nixpkgs = inputs.nixpkgs-stable;
       home-manager = inputs.home-manager-stable;
+      stylix = inputs.stylix-stable;
     };
     unstable = {
-      inherit (inputs) nixpkgs home-manager;
+      inherit (inputs) nixpkgs home-manager stylix;
     };
   };
 in
@@ -49,6 +50,9 @@ in
     ch.nixpkgs.lib.nixosSystem {
       modules = [
         ch.home-manager.nixosModules.home-manager
+        # Inert until a host enables it (the `theme` feature). It's added here,
+        # not in that feature, because it has to match the host's channel.
+        ch.stylix.nixosModules.stylix
         host.module
         {
           options.my.channel = lib.mkOption {

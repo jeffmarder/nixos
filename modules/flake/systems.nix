@@ -1,7 +1,10 @@
 # Flake-level plumbing: supported systems, `flake.modules.*`, formatter, dev shell.
 { inputs, ... }:
 {
-  imports = [ inputs.flake-parts.flakeModules.modules ];
+  imports = [
+    inputs.flake-parts.flakeModules.modules
+    inputs.treefmt-nix.flakeModule
+  ];
 
   systems = [ "x86_64-linux" ];
 
@@ -14,7 +17,20 @@
         config.allowUnfree = true;
       };
 
-      formatter = pkgs.nixfmt-tree;
+      # `nix fmt` formats and lints; `nix flake check` (without --no-build)
+      # fails if a file isn't formatted or a lint would change it.
+      #   nixfmt   the official formatter
+      #   statix   anti-patterns (`x = x;` instead of inherit, useless parens, ...)
+      #   deadnix  unused let bindings and function arguments
+      # statix and deadnix fix what they find, so review `git diff` after `nix fmt`.
+      treefmt = {
+        projectRootFile = "flake.nix";
+        programs = {
+          nixfmt.enable = true;
+          statix.enable = true;
+          deadnix.enable = true;
+        };
+      };
 
       # `nix develop` (or direnv) inside this repo gives you the tools to manage it.
       devShells.default = pkgs.mkShell {
@@ -26,7 +42,6 @@
           sops # edit encrypted secrets
           age
           ssh-to-age # turn ssh keys into age keys for sops
-          nixfmt-tree
           nixd # Nix language server
         ];
       };

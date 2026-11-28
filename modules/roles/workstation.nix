@@ -11,6 +11,7 @@
     flatpak
     appimage
     kitty
+    theme
     playback
   ];
 }

@@ -13,6 +13,11 @@
     # Flake plumbing: every file under ./modules is a flake-parts module.
     flake-parts.url = "github:hercules-ci/flake-parts";
     import-tree.url = "github:vic/import-tree";
+    # `nix fmt` / `just check`: nixfmt + statix + deadnix (modules/flake/systems.nix).
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     home-manager = {
       url = "github:nix-community/home-manager";
@@ -39,6 +44,19 @@
     lanzaboote = {
       url = "github:nix-community/lanzaboote";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # One color scheme for kitty, Helix and CLI tools (features/desktop/theme.nix).
+    # Paired per channel like Home Manager (modules/flake/hosts.nix).
+    stylix = {
+      url = "github:nix-community/stylix";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-parts.follows = "flake-parts";
+    };
+    stylix-stable = {
+      # TODO: release-26.11 once Stylix branches it (master until then).
+      url = "github:nix-community/stylix";
+      inputs.nixpkgs.follows = "nixpkgs-stable";
+      inputs.flake-parts.follows = "flake-parts";
     };
     nixos-hardware.url = "github:NixOS/nixos-hardware";
     nix-flatpak.url = "github:gmodena/nix-flatpak";

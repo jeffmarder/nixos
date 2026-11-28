@@ -120,6 +120,12 @@ the name, import `<name>` on the hosts they use.
   repo. Edits show up in `git status` (`just drift`): commit or revert. nvim, zed.
 - **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
 
+**Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf and lazygit, set
+once in `features/desktop/theme.nix` with
+[Stylix](https://github.com/nix-community/stylix). It's opt-in per app:
+Plasma, SDDM and GTK/Qt apps keep the look from `plasma.nix`; Neovim (LazyVim)
+and starship pick their own colors.
+
 ## Everyday
 
 **`sys`** (or "System" in the app menu, or bare `just`) opens a menu of
@@ -206,6 +212,11 @@ just has firefox                 # which hosts/users have it, and what adds it
 - **A person**: copy `modules/users/guest.nix` (see Users above).
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
+
+Before committing: `just fmt` formats and lints (nixfmt; statix for
+anti-patterns; deadnix for unused code). The linters fix what they find, so
+look at `git diff` afterwards. `just check` evaluates every host and fails if
+a file isn't formatted or linted.
 
 ## Help with the machine, and Argus check-ups
 
@@ -421,6 +432,7 @@ Same flow, booted from a USB stick, with these differences:
 ## Open TODOs
 
 - [ ] `home-manager-stable`: switch to `release-26.11` once Home Manager branches it (still on master, 2026-11-28); do it before master moves to 27.05
+- [ ] `stylix-stable`: switch to `release-26.11` once Stylix branches it (still on master, 2026-11-28). Until Stylix and Home Manager master move to 27.05, unstable hosts warn about mismatched versions (expected)
 - [ ] Stable channel: bump `nixpkgs-stable` / `home-manager-stable` to 27.05 when it's released (~May 2027; 26.11 support ends ~June 2027)
 - [ ] `my.disk.device`: switch to `/dev/disk/by-id/...` paths on real hardware
 - [ ] Secrets: create age key + `secrets/common.yaml` (ControlD resolver, Wi-Fi passwords), move user password into sops

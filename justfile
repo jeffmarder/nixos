@@ -349,12 +349,12 @@ recovery-key:
 
 # ---- maintain --------------------------------------------------------------
 
-# Evaluate every host and run checks
+# Evaluate every host and run checks (formatting and lint included)
 [group('tools')]
 check:
     nix flake check
 
-# Format all Nix files
+# Format and lint all Nix files (nixfmt, statix, deadnix); review the diff after
 [group('tools')]
 fmt:
     nix fmt

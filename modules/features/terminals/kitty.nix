@@ -1,4 +1,4 @@
-# Ported from ~/.dotfiles/kitty.
+# Ported from ~/.dotfiles/kitty. Colors come from the `theme` feature (Stylix).
 { config, ... }:
 let
   top = config;
@@ -8,7 +8,6 @@ in
 
   flake.modules.homeManager.kitty.programs.kitty = {
     enable = true;
-    themeFile = "Dracula";
     settings = {
       cursor_blink_interval = 0;
       enable_audio_bell = false;

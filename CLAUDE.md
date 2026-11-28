@@ -40,12 +40,14 @@ On a NixOS machine with the repo at `~/nixos`:
 
 ```sh
 nix flake check --no-build              # evaluates every host
-nix fmt                                  # nixfmt-tree
+nix fmt                                  # nixfmt + statix + deadnix (they edit: review the diff)
 nix eval --json .#inventory.<host>       # what a host ends up with
 nix eval --json .#lib.whereIs.<host> --apply 'f: f "<pkg>"'
 nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real build
 ```
 
+- `--no-build` skips the format/lint check; `nix flake check` (or `just
+  check`) builds it and fails on anything `nix fmt` would change.
 - New files must be `git add`ed (intent-to-add is enough) or flakes won't
   see them.
 - Before using an option, check it exists in the pinned nixpkgs/Home Manager
@@ -73,6 +75,8 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   re-run `nix flake check`, then push.
 - Repo: `~/nixos` (`my.flakePath`), private on GitHub (`jeffmarder/nixos`).
 - Terminal: kitty only. Shell: zsh + starship (gruvbox, `core/_starship.toml`).
+- Colors: Dracula via Stylix (`features/desktop/theme.nix`), opt-in targets
+  only (`autoEnable = false`); Plasma/SDDM/GTK/Qt keep the plasma.nix look.
 - Plasma settings: Jeff's live in `modules/users/jsm/plasma.nix` via
   plasma-manager; take values from his real KDE files, not guesses.
 - Disk: LUKS2 with a passphrase at boot on every machine; no LVM. TPM
@@ -164,5 +168,9 @@ read-only commands in both.
   runs should fail at sign-in, not at argument parsing). List-type options in
   some CLIs (Gemini/Qwen `--allowed-tools`, Copilot `--allow-tool`) swallow
   following arguments; pass one `--flag=value` per item.
+- Stylix: no import-from-derivation. Take schemes from Stylix's
+  `tinted-schemes` input, not `pkgs.base16-schemes` (evaluation would have to
+  build it, and `--no-build` fails); its YAML parser chokes on indented
+  comments (Dracula), so such schemes go inline as an attrset.
 - Don't take package metadata on trust: the Vocalinux "Flatpak" didn't exist
   and Brother re-packed the QL-1100 RPM; verify sources and hashes.

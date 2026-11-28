@@ -1,4 +1,5 @@
-# Ported from ~/.dotfiles/helix. Immutable.
+# Ported from ~/.dotfiles/helix. Immutable. Colors come from the `theme`
+# feature (Stylix) on workstations.
 { config, ... }:
 let
   top = config;
@@ -18,7 +19,6 @@ in
           marksman
         ];
         settings = {
-          theme = "dracula";
           editor = {
             line-number = "relative";
             auto-save = {
