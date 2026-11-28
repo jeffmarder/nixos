@@ -39,6 +39,25 @@
     in
     {
       services.desktopManager.plasma6.enable = true;
+
+      # New apps in the launcher's search without logging out. KDE notices new
+      # apps by folder mtimes, which are always 1970 in /nix/store, so nixpkgs
+      # deletes the app cache (ksycoca) on every switch instead. A running
+      # plasmashell loses its file watch on the deleted cache and never sees
+      # the rebuilt one: Kickoff search stays stale until the next login
+      # (KRunner too, until it restarts). Rebuild it in place instead, as a
+      # normal distro does after an install. The unwrapped binary, because
+      # the Nix wrapper adds paths to XDG_DATA_DIRS and would write a cache
+      # under a different name than the session uses. Caches of other
+      # (wrapped) apps, named after their own paths, are still deleted.
+      # nixpkgs' rm-at-login (nixos-rebuild-sycoca.service) is left alone.
+      system.userActivationScripts.rebuildSycoca = lib.mkForce ''
+        cache="''${XDG_CACHE_HOME:-$HOME/.cache}"
+        marker=$(mktemp "$cache/.sycoca-marker.XXXXXX")
+        ${pkgs.kdePackages.kservice}/bin/.kbuildsycoca6-wrapped --noincremental >/dev/null 2>&1 || true
+        find "$cache" -maxdepth 1 -name 'ksycoca*' ! -newer "$marker" -print -delete
+        rm -f "$marker"
+      '';
       # Not on NixOS: software comes from this repo, Flatpaks from nix-flatpak
       # (anything installed in Discover is removed on the next switch),
       # firmware from `fwupdmgr`.
