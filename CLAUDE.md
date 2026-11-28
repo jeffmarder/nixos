@@ -65,7 +65,7 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 ## Preferences
 
 - Commit and push only when asked. End commit messages with the
-  Co-Authored-By trailer. Never commit `error.txt` (scratch install log).
+  Co-Authored-By trailer.
   If a push is rejected, `git pull --rebase` (Jeff also pushes from the VM),
   re-run `nix flake check`, then push.
 - Repo: `~/nixos` (`my.flakePath`), private on GitHub (`jeffmarder/nixos`).
@@ -83,9 +83,11 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 
 ## Lessons learned
 
-- Programs started through pkexec get `PATH=/usr/bin:/bin:...`, empty on
-  NixOS: wrap them with a real PATH and call `/run/wrappers/bin/pkexec` by
-  path (see the btrfs-assistant override in `features/desktop/plasma.nix`).
+- pkexec on NixOS 26.11: the setuid wrapper is opt-in
+  (`security.polkit.enablePkexecWrapper`, on in the plasma feature). Programs
+  started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them
+  with a real PATH and call `/run/wrappers/bin/pkexec` by path (see the
+  btrfs-assistant override in `features/desktop/plasma.nix`).
 - Home Manager's git config is read-only, so `gh auth setup-git` can't write
   to it: GitHub HTTPS auth goes through `programs.gh.gitCredentialHelper`.
 - Unfree packages (Open WebUI, JetBrains IDEs, the QL-1100 driver) have no

@@ -44,6 +44,10 @@
         wayland.enable = true;
       };
 
+      # NixOS no longer installs a setuid pkexec by default (26.11). Btrfs
+      # Assistant's launcher needs it to ask for the password and run as root.
+      security.polkit.enablePkexecWrapper = true;
+
       programs.partition-manager.enable = true;
       programs.kdeconnect.enable = false;
       programs.kde-pim.enable = false; # Akonadi/KMail/Kontact: on by default, unused
