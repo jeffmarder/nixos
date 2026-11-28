@@ -184,6 +184,25 @@ just has firefox                 # which hosts/users have it, and what adds it
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
 
+## Dev projects
+
+Each project carries its own `flake.nix` with the tools it needs (a dev
+shell), and direnv loads it on `cd` (nix-direnv, configured in
+`core/shell.nix`, caches it). Nothing is installed system-wide; each project
+pins its own versions in its `flake.lock`. Example: `~/Work/daedalus`.
+
+```sh
+# .envrc in the project (works on machines without Nix too)
+if has nix; then
+  use flake
+fi
+dotenv        # optional: load .env
+```
+
+The flake lists tools only (JDK, Node, uv, ...); dependencies stay with the
+project's own lockfiles (deps.edn, pnpm-lock.yaml, uv.lock). `direnv allow`
+once per project; `nix flake update` in the project bumps its tools.
+
 ## Disk encryption
 
 Every real machine is encrypted (`features/system/disk.nix`): LUKS2 over the
