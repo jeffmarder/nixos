@@ -95,6 +95,11 @@ committed): read it for open tickets, preferences and history.
 
 ## Lessons learned
 
+- Root never builds ~/nixos (Nix's libgit2 refuses a repo owned by another
+  user, and root shouldn't read user-controlled files anyway): anything that
+  rebuilds as root goes through `nixos-from-repo` (core), which builds as the
+  repo's owner and only activates the store path as root. Don't reintroduce
+  `nixos-rebuild --flake ~/nixos` in a root unit or a git safe.directory.
 - pkexec on NixOS 26.11: the setuid wrapper is opt-in
   (`security.polkit.enablePkexecWrapper`, on in the plasma feature). Programs
   started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them

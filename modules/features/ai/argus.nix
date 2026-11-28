@@ -46,7 +46,6 @@ in
     }:
     let
       cfg = config.my.argus;
-      host = config.networking.hostName;
       units = [
         "nixos-try.service"
         "nixos-apply.service"
@@ -59,7 +58,7 @@ in
         path = [
           pkgs.coreutils
           config.nix.package
-          config.system.build.nixos-rebuild
+          config.my.nixosFromRepo # builds as the repo's owner, activates as root
         ];
         environment.HOME = "/root";
         serviceConfig = {
@@ -130,14 +129,12 @@ in
         # the update notification, `sys` and Argus).
         systemd.services.nixos-try = rebuildService "Try ~/nixos until the next reboot" ''
           set -o pipefail
-          cd ${flakePath}
-          nixos-rebuild test --flake "${flakePath}#${host}" 2>&1 | tee "$STATE_DIRECTORY/last.log"
+          nixos-from-repo test 2>&1 | tee "$STATE_DIRECTORY/last.log"
           readlink -f /run/current-system > "$STATE_DIRECTORY/tried"
         '';
         systemd.services.nixos-apply = rebuildService "Switch the system to ~/nixos" ''
           set -o pipefail
-          cd ${flakePath}
-          nixos-rebuild switch --flake "${flakePath}#${host}" 2>&1 | tee "$STATE_DIRECTORY/last.log"
+          nixos-from-repo switch 2>&1 | tee "$STATE_DIRECTORY/last.log"
           rm -f "$STATE_DIRECTORY/tried"
         '';
         systemd.services.nixos-revert = rebuildService "Undo a tried change (back to the saved system)" ''
@@ -146,9 +143,12 @@ in
         '';
         systemd.services.nixos-rollback = {
           description = "Switch the system back to the previous generation";
-          path = [ config.system.build.nixos-rebuild ];
+          path = [ config.nix.package ];
           serviceConfig.Type = "oneshot";
-          script = "nixos-rebuild switch --rollback";
+          script = ''
+            nix-env --profile /nix/var/nix/profiles/system --rollback
+            /nix/var/nix/profiles/system/bin/switch-to-configuration switch
+          '';
         };
 
         security.polkit.extraConfig = ''

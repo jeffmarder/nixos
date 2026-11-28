@@ -26,7 +26,6 @@ in
     }:
     let
       cfg = config.my.autoUpgrade;
-      host = config.networking.hostName;
     in
     {
       options.my.autoUpgrade = {
@@ -62,7 +61,7 @@ in
             pkgs.gnugrep
             pkgs.nvd # package changes between generations
             config.nix.package
-            config.system.build.nixos-rebuild
+            config.my.nixosFromRepo # builds as the repo's owner, activates as root
           ];
           serviceConfig = {
             Type = "oneshot";
@@ -92,8 +91,7 @@ in
 
             as_owner nix flake update || undo
             set -o pipefail
-            nixos-rebuild boot --flake "${flakePath}#${host}" 2>&1 \
-              | tee "$STATE_DIRECTORY/last-build.log" || undo
+            nixos-from-repo boot 2>&1 | tee "$STATE_DIRECTORY/last-build.log" || undo
 
             # For the record (and the AI sysadmin, if enabled): what changed in
             # this update, and what the build warned about (renamed/deprecated
