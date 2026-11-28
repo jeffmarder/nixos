@@ -120,11 +120,12 @@ the name, import `<name>` on the hosts they use.
   repo. Edits show up in `git status` (`just drift`): commit or revert. nvim, zed.
 - **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
 
-**Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf and lazygit, set
-once in `features/desktop/theme.nix` with
+**Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf, lazygit and the
+starship prompt, set once in `features/desktop/theme.nix` with
 [Stylix](https://github.com/nix-community/stylix). It's opt-in per app:
 Plasma, SDDM and GTK/Qt apps keep the look from `plasma.nix`; Neovim (LazyVim)
-and starship pick their own colors.
+picks its own colors. Hosts without the feature get the prompt's gruvbox
+palette from `core/_starship.toml`.
 
 ## Everyday
 

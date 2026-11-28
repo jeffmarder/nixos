@@ -74,9 +74,11 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   If a push is rejected, `git pull --rebase` (Jeff also pushes from the VM),
   re-run `nix flake check`, then push.
 - Repo: `~/nixos` (`my.flakePath`), private on GitHub (`jeffmarder/nixos`).
-- Terminal: kitty only. Shell: zsh + starship (gruvbox, `core/_starship.toml`).
+- Terminal: kitty only. Shell: zsh + starship (`core/_starship.toml`; its
+  gruvbox palette is the fallback for hosts without the theme).
 - Colors: Dracula via Stylix (`features/desktop/theme.nix`), opt-in targets
   only (`autoEnable = false`); Plasma/SDDM/GTK/Qt keep the plasma.nix look.
+  The prompt's `color_*` names are mapped there: add new ones in both files.
 - Plasma settings: Jeff's live in `modules/users/jsm/plasma.nix` via
   plasma-manager; take values from his real KDE files, not guesses.
 - Disk: LUKS2 with a passphrase at boot on every machine; no LVM. TPM

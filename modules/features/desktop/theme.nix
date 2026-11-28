@@ -3,7 +3,8 @@
 # Opt-in per app (`autoEnable = false`): Stylix only themes the targets listed
 # below. Plasma, SDDM, GTK/Qt apps and the boot screen keep the look set in
 # plasma.nix. Neovim isn't listed: LazyVim picks its colorscheme in Lua
-# (config/nvim). Starship has its own gruvbox palette (core/_starship.toml).
+# (config/nvim). The starship prompt gets the same colors below, mapped onto
+# the names in core/_starship.toml (its gruvbox palette stays the fallback).
 #
 # Change the scheme: set `base16Scheme` to a file from tinted-theming/schemes,
 # e.g. "${inputs.stylix.inputs.tinted-schemes}/base16/gruvbox-dark-medium.yaml"
@@ -51,19 +52,41 @@ in
     home-manager.sharedModules = [ top.aspects.homeManager.theme ];
   };
 
-  flake.modules.homeManager.theme = {
-    stylix = {
-      autoEnable = false;
-      targets = {
-        kitty = {
-          enable = true;
-          fonts.enable = false; # keep kitty's font (fontconfig: JetBrains Mono)
+  flake.modules.homeManager.theme =
+    { config, lib, ... }:
+    {
+      # Stylix's own starship target is left off: its palette uses different
+      # names than _starship.toml. Dark text on the pastel segments, light
+      # text on the dark ones.
+      programs.starship.settings = {
+        palette = lib.mkForce "stylix";
+        palettes.stylix = with config.lib.stylix.colors.withHashtag; {
+          color_fg0 = base05;
+          color_text = base00;
+          color_bg1 = base02;
+          color_bg3 = base03;
+          color_red = base08;
+          color_orange = base09;
+          color_yellow = base0A;
+          color_green = base0B;
+          color_aqua = base0C;
+          color_blue = base0D;
+          color_purple = base0E;
         };
-        helix.enable = true;
-        bat.enable = true;
-        fzf.enable = true;
-        lazygit.enable = true;
+      };
+
+      stylix = {
+        autoEnable = false;
+        targets = {
+          kitty = {
+            enable = true;
+            fonts.enable = false; # keep kitty's font (fontconfig: JetBrains Mono)
+          };
+          helix.enable = true;
+          bat.enable = true;
+          fzf.enable = true;
+          lazygit.enable = true;
+        };
       };
     };
-  };
 }
