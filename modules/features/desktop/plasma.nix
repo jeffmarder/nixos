@@ -15,6 +15,13 @@
       #   off to the launcher, so it asks for the password instead of refusing.
       # Same store path, so the polkit rule still matches. (Worth sending upstream.)
       btrfs-assistant = pkgs.btrfs-assistant.overrideAttrs (old: {
+        # Call the setuid pkexec by its fixed NixOS path, not whatever `pkexec`
+        # comes first on PATH (the store copy can't be setuid: "pkexec must be
+        # setuid root").
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace src/btrfs-assistant-launcher \
+            --replace-fail 'command="pkexec ' 'command="/run/wrappers/bin/pkexec '
+        '';
         nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeWrapper ];
         postFixup = (old.postFixup or "") + ''
           wrapProgram $out/bin/btrfs-assistant \
