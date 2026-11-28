@@ -221,8 +221,22 @@ instructions in `_argus-role.md`):
 - `argus check --force`, `argus last`, `argus review [report]`, `argus open`.
 
 Enabled per host by the `personal` role, for the host's admins
-(`my.argus.users`). `my.argus.harness = "claude"` (default) or `"opencode"`,
-`my.argus.model` to pick a model. Sign in once per machine (run `argus`).
+(`my.argus.users`). Sign in once per machine (run `argus`). Pick the agent
+with `my.argus.harness` and optionally `my.argus.model`; only the selected
+one is installed:
+
+| harness | role | check-up (read-only) | auto | careful |
+| --- | --- | --- | --- | --- |
+| `claude` (default) | system prompt | `dontAsk` + allowlist | auto mode (judged) | auto-accept edits |
+| `codex` | developer instructions | `exec --sandbox read-only` | `--approve-for-me` (judged) | `approval_policy = untrusted` |
+| `opencode` | agent prompt | deny-by-default agent | allow + always-ask list | ask |
+| `qwen` | system prompt | allowlist, rest refused | `auto` (judged) | `auto-edit` |
+| `gemini` | first message | allowlist, rest refused | `auto_edit` + allowlist | `default` + allowlist |
+| `copilot` | first message | `-p` + allowlist | `--assisted-approval` (judged) | allowlist, rest asks |
+| `cursor` | first message | `--mode plan` | (asks) | (asks) |
+
+Goose, Crush and Amp aren't supported: none has a read-only unattended mode
+that can still run commands.
 
 ## Dev projects
 

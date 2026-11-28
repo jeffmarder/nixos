@@ -84,8 +84,9 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 ## Argus
 
 `features/ai/argus.nix` is the AI sysadmin (role: `_argus-role.md`, check-up:
-`_argus-check.md`). Both harnesses (Claude Code flags, OpenCode agent config)
-are generated from one list of command prefixes: change permissions there,
+`_argus-check.md`). Seven harnesses (claude, codex, opencode, gemini, copilot,
+qwen, cursor; table in README) get their rules from one list of command
+prefixes: change permissions there,
 never in only one harness (`askCmds` = always ask; `secretPaths` = never
 read; `my.argus.autonomy` = auto | careful). Check-ups stay read-only (no apply/rollback);
 the help desk may start `nixos-try|nixos-apply|nixos-revert|nixos-rollback`.
@@ -105,5 +106,9 @@ committed): read it for open tickets, preferences and history.
   binary cache: they build/download locally.
 - The installer doesn't know the numtide cache (llm-agents): pass it to
   `nixos-install` with `--option` (see README).
+- Agent CLIs: list-type options (Gemini/Qwen `--allowed-tools`, Copilot
+  `--allow-tool`) swallow following arguments; pass one `--flag=value` per
+  item. Test harness flags against the real binaries (unauthenticated runs
+  should fail at sign-in, not at argument parsing).
 - Don't take package metadata on trust: the Vocalinux "Flatpak" didn't exist
   and Brother re-packed the QL-1100 RPM; verify sources and hashes.

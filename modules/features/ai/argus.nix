@@ -27,7 +27,8 @@
 #
 # Per host: import `argus` (the `personal` role does). Per user:
 # `my.argus.users` (default: the host's admins). Harness: `my.argus.harness`
-# = "claude" (default) or "opencode", optional `my.argus.model`. Autonomy:
+# = "claude" (default), "codex", "opencode", "gemini", "copilot", "qwen" or
+# "cursor"; optional `my.argus.model`. Autonomy:
 # `my.argus.autonomy` = "auto" (default; Claude Code auto mode) or "careful". Uses that
 # tool's own login (run `argus` once on a new machine and sign in).
 { config, inputs, ... }:
@@ -78,10 +79,15 @@ in
         harness = lib.mkOption {
           type = lib.types.enum [
             "claude"
+            "codex"
             "opencode"
+            "gemini"
+            "copilot"
+            "qwen"
+            "cursor"
           ];
           default = "claude";
-          description = "Agent harness: Claude Code or OpenCode.";
+          description = "Agent harness: Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Qwen Code or Cursor's agent.";
         };
         autonomy = lib.mkOption {
           type = lib.types.enum [
@@ -329,6 +335,26 @@ in
         }
       );
 
+      # The selected harness only: its package (nothing else gets installed)
+      # and the binary inside it.
+      harnesses = {
+        claude = "${agents.claude-code}/bin/claude";
+        codex = "${agents.codex}/bin/codex";
+        opencode = "${agents.opencode}/bin/opencode";
+        gemini = "${agents.gemini-cli}/bin/gemini";
+        copilot = "${agents.copilot-cli}/bin/copilot";
+        qwen = "${agents.qwen-code}/bin/qwen";
+        cursor = "${agents.cursor-agent}/bin/cursor-agent";
+      };
+
+      # Same command lists in each harness's rule syntax.
+      # One `--flag=value` per rule: these CLIs' list options otherwise swallow
+      # the arguments after them (Gemini then sees a stray positional prompt).
+      gemRules = map (c: "--allowed-tools=run_shell_command(${c})"); # Gemini CLI, Qwen Code
+      copilotRules = map (c: "--allow-tool=shell(${c})");
+      # Codex takes the role as a TOML string; JSON string escaping is valid TOML.
+      codexRoleFile = pkgs.writeText "argus-codex-role.toml" "developer_instructions=${builtins.toJSON role}";
+
       shellArray = name: list: "${name}=(${lib.escapeShellArgs list})";
 
       argus = pkgs.writeShellApplication {
@@ -346,56 +372,96 @@ in
         text = ''
           self=$(readlink -f "$0") # this script, by store path (for units/kitty)
           harness="''${ARGUS_HARNESS:-${cfg.harness}}"
+          bin="''${ARGUS_BIN:-${harnesses.${cfg.harness}}}"
           model="''${ARGUS_MODEL:-${toString cfg.model}}"
           repo="''${ARGUS_REPO:-${flakePath}}"
-          claude="''${ARGUS_CLAUDE:-${agents.claude-code}/bin/claude}"
-          opencode="''${ARGUS_OPENCODE:-${agents.opencode}/bin/opencode}"
           state="''${XDG_STATE_HOME:-$HOME/.local/state}/argus"
           mkdir -p "$state/reports"
           export OPENCODE_CONFIG=${opencodeConfig}
           role=$(cat ${roleFile})
+          codex_role=$(cat ${codexRoleFile})
           # The notebook follows the user across machines (synced, backed up).
           export ARGUS_NOTEBOOK="''${ARGUS_NOTEBOOK:-${notebook}}"
           mkdir -p "$ARGUS_NOTEBOOK/hosts"
           [ -f "$ARGUS_NOTEBOOK/notebook.md" ] || install -m 644 ${./_argus-notebook.md} "$ARGUS_NOTEBOOK/notebook.md"
-          permission_mode=${if cfg.autonomy == "auto" then "auto" else "acceptEdits"}
+          auto="''${ARGUS_AUTONOMY:-${cfg.autonomy}}"; [ "$auto" = auto ] || auto=""
           ${shellArray "claude_check_allow" (claudeAllow readonlyCmds)}
           ${shellArray "claude_deny" claudeDeny}
+          ${shellArray "gem_readonly" (gemRules readonlyCmds)}
+          ${shellArray "gem_helpdesk" (gemRules (readonlyCmds ++ helpdeskCmds))}
+          ${shellArray "copilot_readonly" (copilotRules readonlyCmds)}
+          ${shellArray "copilot_helpdesk" (copilotRules (readonlyCmds ++ helpdeskCmds))}
+
+          # Harnesses without a system-prompt option get the role as the first message.
+          with_role() { printf '%s\n\n%s' "$role" "''${1:-Introduce yourself in one line and ask what I need help with.}"; }
+          model_args() {
+            [ -n "$model" ] || return 0
+            case "$harness" in codex | gemini | qwen) a+=(-m "$model") ;; *) a+=(--model "$model") ;; esac
+          }
 
           # Help desk, with an optional opening message ($1).
           interactive() {
             cd "$repo"
-            local m=()
+            local first="''${1:-}" a=()
+            model_args
             case "$harness" in
               claude)
-                [ -n "$model" ] && m=(--model "$model")
-                # The opening message goes first: the tool lists are variadic.
-                exec "$claude" "$@" --name Argus "''${m[@]}" --append-system-prompt "$role" \
-                  --add-dir "$ARGUS_NOTEBOOK" --permission-mode "$permission_mode" \
+                [ -n "$first" ] && a=("$first" "''${a[@]}") # opening message goes first
+                exec "$bin" "''${a[@]}" --name Argus --append-system-prompt "$role" \
+                  --add-dir "$ARGUS_NOTEBOOK" --permission-mode "$([ -n "$auto" ] && echo auto || echo acceptEdits)" \
                   --settings ${claudeHelpdeskSettings} ;;
+              codex)
+                if [ -n "$auto" ]; then a+=(--approve-for-me); else a+=(-s workspace-write -c 'approval_policy="untrusted"'); fi
+                [ -n "$first" ] && a+=("$first")
+                exec "$bin" -c "$codex_role" -c "sandbox_workspace_write.writable_roots=[\"$ARGUS_NOTEBOOK\"]" "''${a[@]}" ;;
               opencode)
-                [ -n "$model" ] && m=(--model "$model")
-                if [ $# -gt 0 ]; then
-                  exec "$opencode" --agent argus "''${m[@]}" --prompt "$1"
-                else
-                  exec "$opencode" --agent argus "''${m[@]}"
-                fi ;;
+                [ -n "$first" ] && a+=(--prompt "$first")
+                exec "$bin" --agent argus "''${a[@]}" ;;
+              gemini)
+                exec "$bin" "''${a[@]}" --include-directories="$ARGUS_NOTEBOOK" \
+                  --approval-mode "$([ -n "$auto" ] && echo auto_edit || echo default)" \
+                  -i "$(with_role "$first")" "''${gem_helpdesk[@]}" ;;
+              qwen)
+                [ -n "$first" ] && a+=(-i "$first")
+                exec "$bin" "''${a[@]}" --append-system-prompt "$role" --add-dir="$ARGUS_NOTEBOOK" \
+                  --approval-mode "$([ -n "$auto" ] && echo auto || echo auto-edit)" \
+                  "''${gem_helpdesk[@]}" ;;
+              copilot)
+                [ -n "$auto" ] && a+=(--assisted-approval)
+                exec "$bin" "''${a[@]}" --add-dir="$ARGUS_NOTEBOOK" -i "$(with_role "$first")" \
+                  "''${copilot_helpdesk[@]}" ;;
+              cursor)
+                # No judged auto mode: it asks before commands either way.
+                exec "$bin" "''${a[@]}" "$(with_role "$first")" ;;
               *) echo "argus: unknown harness '$harness'" >&2; exit 2 ;;
             esac
           }
 
           # One headless, read-only run: prompt in $1, report on stdout.
           headless() {
-            local m=()
+            local a=()
+            model_args
             case "$harness" in
               claude)
-                [ -n "$model" ] && m=(--model "$model")
-                "$claude" -p "$1" "''${m[@]}" --append-system-prompt "$role" --permission-mode dontAsk \
+                "$bin" -p "$1" "''${a[@]}" --append-system-prompt "$role" --permission-mode dontAsk \
                   --allowedTools "''${claude_check_allow[@]}" --disallowedTools "''${claude_deny[@]}" \
                   --no-session-persistence ;;
+              codex)
+                "$bin" exec "''${a[@]}" -s read-only -c 'approval_policy="never"' -c "$codex_role" "$1" ;;
               opencode)
-                [ -n "$model" ] && m=(--model "$model")
-                "$opencode" run --agent argus-check "''${m[@]}" "$1" ;;
+                "$bin" run --agent argus-check "''${a[@]}" "$1" ;;
+              gemini)
+                "$bin" "''${a[@]}" --include-directories="$ARGUS_NOTEBOOK" --approval-mode default \
+                  -p "$(with_role "$1")" "''${gem_readonly[@]}" ;;
+              qwen)
+                "$bin" "''${a[@]}" --append-system-prompt "$role" --add-dir="$ARGUS_NOTEBOOK" \
+                  --approval-mode default "''${gem_readonly[@]}" -- "$1" ;;
+              copilot)
+                "$bin" "''${a[@]}" --add-dir="$ARGUS_NOTEBOOK" -p "$(with_role "$1")" \
+                  "''${copilot_readonly[@]}" ;;
+              cursor)
+                "$bin" "''${a[@]}" -p --mode plan "$(with_role "$1")" ;;
+              *) echo "argus: unknown harness '$harness'" >&2; return 2 ;;
             esac
           }
 
@@ -476,7 +542,12 @@ in
         harness = lib.mkOption {
           type = lib.types.enum [
             "claude"
+            "codex"
             "opencode"
+            "gemini"
+            "copilot"
+            "qwen"
+            "cursor"
           ];
           default = "claude";
         };
