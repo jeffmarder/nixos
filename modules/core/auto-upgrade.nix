@@ -82,7 +82,9 @@ in
                 env HOME="$home" "$@"
             }
 
-            as_owner cp flake.lock "$STATE_DIRECTORY/flake.lock.before"
+            # The owner reads (root never opens files in the repo), root writes
+            # into its own state directory (the owner can't).
+            as_owner cat flake.lock > "$STATE_DIRECTORY/flake.lock.before"
             undo() {
               as_owner cp "$STATE_DIRECTORY/flake.lock.before" flake.lock
               echo "Update failed; flake.lock restored, nothing changed." >&2
