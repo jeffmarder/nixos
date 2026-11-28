@@ -86,8 +86,11 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 `features/ai/argus.nix` is the AI sysadmin (role: `_argus-role.md`, check-up:
 `_argus-check.md`). Both harnesses (Claude Code flags, OpenCode agent config)
 are generated from one list of command prefixes: change permissions there,
-never in only one harness. Check-ups stay read-only (no apply/rollback);
-the help desk may run `systemctl start nixos-apply|nixos-rollback`.
+never in only one harness (`askCmds` = always ask; `secretPaths` = never
+read; `my.argus.autonomy` = auto | careful). Check-ups stay read-only (no apply/rollback);
+the help desk may start `nixos-try|nixos-apply|nixos-revert|nixos-rollback`.
+Argus's notebook is per user, outside the repo (`~/Documents/Argus`, never
+committed): read it for open tickets, preferences and history.
 
 ## Lessons learned
 

@@ -18,10 +18,16 @@ Check:
    Warn if older than 3 days.
 6. The config repo: `git status`, unpushed commits (`git log @{u}..`),
    app-written config changes (`just drift`).
+7. A tried change still active: if /var/lib/nixos-apply/tried exists and
+   matches `readlink -f /run/current-system`, a change is being tried and
+   will be lost at the next reboot unless applied.
 
-Compare with the previous report (path below, if any): don't repeat issues
-Jeff already knows about unless they got worse; say "still" when you mention
-one again.
+Read the notebook (`notebook.md` in the notebook directory below, and
+`hosts/<host>.md` there if it exists): its Open tickets are known. Don't report a known issue again unless it got worse; then
+refer to its ticket number. Also compare with the previous report (path
+below, if any) and say "still" for anything it already raised. You can't
+edit the notebook here; list new issues worth a ticket under "Suggested
+tickets" at the end.
 
 Output format (exactly):
 

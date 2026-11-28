@@ -130,6 +130,9 @@ new recipes appear in it automatically.
 
 ```sh
 just switch          # apply this machine's config (shows a diff first)
+just try             # activate it only until the next reboot; keep: switch, undo: revert
+just revert          # undo a try (back to the saved system)
+just rollback        # back to the previous generation
 just diff fw13       # build any host and see what would change
 just update          # bump all inputs (nixpkgs etc.), show diff, then `just switch`
 just update-status   # automatic updates: last run, restart pending?, next run
@@ -191,18 +194,31 @@ in plain language ("add Obsidian", "why is the fan loud", "what changed in
 last night's update?"). It works in this repo (`features/ai/argus.nix`,
 instructions in `_argus-role.md`):
 
-- Reads logs, services and the inventory, and edits the repo, without asking.
-- Applies changes itself, passwordless but narrow: `systemctl start
-  nixos-apply` switches to `~/nixos` as it is; `nixos-rollback` goes back.
-  A polkit rule allows exactly those two units for Argus's users when
-  logged in locally. `just switch` / `just rollback` use them too.
+- Starts in auto mode (`my.argus.autonomy = "auto"`): in Claude Code it
+  approves what it judges safe; OpenCode allows commands by default. Either
+  way it always asks before commit, push, `sudo`, `rm -rf`, `git reset
+  --hard`, and never reads SSH/GPG/sops keys or `.env` files. `"careful"`
+  pre-approves only reading logs/services/the inventory and verifying builds.
+- Applies changes itself, passwordless but narrow: `nixos-try` activates
+  `~/nixos` until the next reboot, `nixos-apply` makes it permanent,
+  `nixos-revert` undoes a try, `nixos-rollback` goes to the previous
+  generation. A polkit rule allows exactly those units for Argus's users
+  when logged in locally; `just try|switch|revert|rollback` use them too.
+  Low-risk additions (an app) are applied directly; anything that could break
+  the session or boot is tried first, and Argus asks "keep it?".
+- Keeps a notebook that follows you across machines, outside this repo:
+  `~/Documents/Argus/notebook.md` (what you prefer, numbered open tickets,
+  a log of what changed and what was diagnosed; host-tagged when it
+  matters) plus `hosts/<host>.md` for machine-specific notes. It's backed up
+  by Vorta; share `~/Documents/Argus` between your machines in Syncthing
+  once. `argus open` or "tickets" in `sys` lists open tickets.
 - Asks first for commits, pushes, sudo and anything you didn't ask for.
 - Daily check-up (and after a boot that applied an update): headless,
   read-only, report in `~/.local/state/argus/reports`, a notification only
   when something needs attention ("Talk to Argus" opens it with the report).
   It also reads what each automatic update changed and warned about
   (`/var/lib/auto-upgrade/changes.txt`, `warnings.txt`).
-- `argus check --force`, `argus last`, `argus review [report]`.
+- `argus check --force`, `argus last`, `argus review [report]`, `argus open`.
 
 Enabled per host by the `personal` role, for the host's admins
 (`my.argus.users`). `my.argus.harness = "claude"` (default) or `"opencode"`,

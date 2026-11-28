@@ -55,7 +55,7 @@ in
             exec "''${J[@]}" "$@"
           fi
 
-          groups='["look","change","create","tools","encryption"]'
+          groups='["look","change","argus","create","tools","encryption"]'
           orange='#d65d0e' yellow='#d79921' aqua='#689d6a' fg='#fbf1c7' dim='#928374' red='#cc241d'
 
           dump=$("''${J[@]}" --dump --dump-format json)
@@ -86,7 +86,12 @@ in
             local host ver upd last changes ahead repo
             host=$(uname -n)
             ver=$(nixos-version 2>/dev/null || echo "not NixOS")
-            if [ "$(readlink -f /run/current-system 2>/dev/null)" != "$(readlink -f /nix/var/nix/profiles/system 2>/dev/null)" ]; then
+            local current tried
+            current=$(readlink -f /run/current-system 2>/dev/null || true)
+            tried=$(cat /var/lib/nixos-apply/tried 2>/dev/null || true)
+            if [ -n "$tried" ] && [ "$current" = "$tried" ]; then
+              upd=$(gum style --foreground "$yellow" "● trying a change until reboot: keep (switch) or undo (revert)")
+            elif [ "$current" != "$(readlink -f /nix/var/nix/profiles/system 2>/dev/null)" ]; then
               upd=$(gum style --foreground "$orange" "● restart to finish updating")
             else
               upd=$(gum style --foreground "$aqua" "● up to date")

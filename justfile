@@ -77,6 +77,23 @@ search term:
     @NIXPKGS_ALLOW_UNFREE=1 nix search --impure --inputs-from . nixpkgs {{ quote(term) }} 2> >(grep -v 'evaluation warning' >&2)
     @if command -v flatpak >/dev/null; then echo "--- Flathub"; flatpak search {{ quote(term) }}; fi
 
+# ---- argus -----------------------------------------------------------------
+
+# Ask Argus, the AI sysadmin, anything
+[group('argus')]
+ask:
+    argus
+
+# Run an Argus check-up now and show the report
+[group('argus')]
+checkup:
+    argus check --force && argus last
+
+# Argus's open tickets (from its notebook, ~/Documents/Argus)
+[group('argus')]
+tickets:
+    @argus open
+
 # ---- create ----------------------------------------------------------------
 
 # New person: just new-user alice "Alice Smith"   (then import `alice` on a host)
@@ -234,10 +251,32 @@ switch:
       nh os switch .
     fi
 
-# Activate until next reboot only, for trying something risky
+# Try this machine's config until the next reboot (passwordless on Argus hosts)
 [group('change')]
-test:
-    nh os test .
+try:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if systemctl cat nixos-try.service >/dev/null 2>&1; then
+      nh os build .
+      echo "Trying (until the next reboot)..."
+      if systemctl start nixos-try; then
+        echo "Active until reboot. Keep it: just switch. Undo: just revert."
+      else
+        journalctl -u nixos-try -n 40 --no-pager; exit 1
+      fi
+    else
+      nh os test .
+    fi
+
+# Undo a tried change: back to the saved system (passwordless on Argus hosts)
+[group('change')]
+revert:
+    #!/usr/bin/env bash
+    if systemctl cat nixos-revert.service >/dev/null 2>&1; then
+      systemctl start nixos-revert && echo "Reverted to the saved system."
+    else
+      sudo /nix/var/nix/profiles/system/bin/switch-to-configuration test
+    fi
 
 # Go back to the previous generation (passwordless on Argus hosts)
 [group('change')]

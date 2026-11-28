@@ -131,7 +131,8 @@ in
 
             current=$(readlink -f /run/current-system)
             next=$(readlink -f /nix/var/nix/profiles/system)
-            if [ "$current" != "$next" ] && [ "$(cat "$state/ready" 2>/dev/null)" != "$next" ]; then
+            tried=$(cat /var/lib/nixos-apply/tried 2>/dev/null || true) # a change being tried (Argus)
+            if [ "$current" != "$next" ] && [ "$current" != "$tried" ] && [ "$(cat "$state/ready" 2>/dev/null)" != "$next" ]; then
               notify-send --app-name="System update" --icon=system-software-update \
                 "Update ready" "Restart your computer to finish updating."
               echo "$next" > "$state/ready"
