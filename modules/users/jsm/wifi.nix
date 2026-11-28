@@ -57,21 +57,14 @@
         }
 
         # The resolver is readable by admins, so `controld-on` can use it on other networks.
-        (lib.mkIf config.my.secrets.enable {
+        {
           sops.secrets.controld-dns = {
             group = "wheel";
             mode = "0440";
           };
-        })
+        }
 
         (lib.mkIf (networks != { }) {
-          assertions = [
-            {
-              assertion = config.my.secrets.enable;
-              message = "my.wifi.networks needs secrets/common.yaml with the Wi-Fi passwords (see secrets/README.md).";
-            }
-          ];
-
           sops.secrets = lib.mapAttrs' (n: _: lib.nameValuePair "wifi/${n}" { }) networks;
 
           # One env file for NetworkManager, filled in from the individual secrets.

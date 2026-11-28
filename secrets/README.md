@@ -5,23 +5,19 @@ for a list of age keys (`.sops.yaml`): mine, so I can edit, and each host's,
 so it can decrypt at boot. Decrypted values land in `/run/secrets/<name>` (RAM,
 root-only by default). They never go into the Nix store or git in plain text.
 
-## One-time setup (on whatever machine you edit from)
+## Editing
 
-```sh
-nix develop                                 # sops, age, ssh-to-age
-mkdir -p ~/.config/sops/age
-age-keygen -o ~/.config/sops/age/keys.txt   # BACK THIS UP (password manager)
-age-keygen -y ~/.config/sops/age/keys.txt   # public key -> &jsm in .sops.yaml
-just secrets                                # creates secrets/common.yaml, opens $EDITOR
-```
-
-Secrets turn on by themselves once `secrets/common.yaml` exists and is
-tracked by git (`git add secrets/common.yaml`).
+`just secrets` opens `secrets/common.yaml` decrypted in $EDITOR and encrypts
+it again on save. It needs my personal age key in
+`~/.config/sops/age/keys.txt` (backed up in Bitwarden; on a new machine,
+restore it there). Every host decrypts `common.yaml` at activation, so a
+secret the config declares must exist in the file, or the build fails.
 
 ## What goes in common.yaml
 
 ```yaml
 controld-dns: 76.76.2.22#<resolver-id>.dns.controld.com   # from the old ~/.zshrc
+github-token: github_pat_...   # read-only, this repo only: automatic updates
 wifi:
   home: <wifi password>        # one key per network in modules/users/jsm/wifi.nix
 ```

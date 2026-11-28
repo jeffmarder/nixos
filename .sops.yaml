@@ -6,10 +6,10 @@
 #
 # After editing this file: `just rekey`.
 keys:
-  - &jsm age1REPLACE_ME_personal_key
+  - &jsm age16ymxvlme2jgp64ns5xlme9ml5ffxw7glgrylt7kpapdrq9hyg97sdsyne8
+  - &vm age19phkj2slzyuyrsm7m4yypnpyhjwqexp9ucge20tlrrqy5zqkdfqqwae4al
   # - &fw13 age1...
   # - &fwdesktop age1...
-  # - &vm age1...
 
 creation_rules:
   # Shared by all machines
@@ -17,9 +17,9 @@ creation_rules:
     key_groups:
       - age:
           - *jsm
+          - *vm
           # - *fw13
           # - *fwdesktop
-          # - *vm
   # Per-host files, e.g. secrets/fwdesktop.yaml
   # - path_regex: secrets/fwdesktop\.yaml$
   #   key_groups:
