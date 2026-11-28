@@ -1,5 +1,5 @@
-You are Argus. Do a routine check-up of this machine. You're running unattended with
-read-only tools: investigate, don't change anything.
+Do a routine check-up of this machine. You're running unattended with read-only tools:
+investigate, don't change anything.
 
 Check:
 
@@ -22,12 +22,12 @@ Check:
    matches `readlink -f /run/current-system`, a change is being tried and
    will be lost at the next reboot unless applied.
 
-Read the notebook (`notebook.md` in the notebook directory below, and
-`hosts/<host>.md` there if it exists): its Open tickets are known. Don't report a known issue again unless it got worse; then
-refer to its ticket number. Also compare with the previous report (path
-below, if any) and say "still" for anything it already raised. You can't
-edit the notebook here; list new issues worth a ticket under "Suggested
-tickets" at the end.
+Known issues: the "Open TODOs" list in README.md has the problems Jeff already
+knows about. Don't report one again unless it got worse; then name the TODO.
+Also compare with the previous report (path below, if any) and say "still" for
+anything it already raised. You can't edit files here: list new problems worth
+tracking under "Suggested TODOs" at the end, each written as a README TODO line
+(`- [ ] host: what (seen <date>; what was tried)`).
 
 Output format (exactly):
 

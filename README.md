@@ -187,56 +187,46 @@ just has firefox                 # which hosts/users have it, and what adds it
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
 
-## Argus (AI sysadmin)
+## Help with the machine, and Argus check-ups
 
-"Argus" in the app menu (or `argus`) opens your AI sysadmin: ask for anything
-in plain language ("add Obsidian", "why is the fan loud", "what changed in
-last night's update?"). It works in this repo (`features/ai/argus.nix`,
-instructions in `_argus-role.md`):
+For help with the computer ("add Obsidian", "why is the fan loud", "what
+changed in last night's update?"), start your agent in this repo: `claude`
+(or `codex`, `opencode`) in `~/nixos`. CLAUDE.md's "Helping with this
+machine" tells it how to work: investigate first, change only through the
+repo, try anything risky and ask "keep it?". It applies changes itself,
+passwordless but narrow: `nixos-try` activates `~/nixos` until the next
+reboot, `nixos-apply` makes it permanent, `nixos-revert` undoes a try,
+`nixos-rollback` goes to the previous generation. A polkit rule allows
+exactly those units for `my.argus.users` when logged in locally; `just
+try|switch|revert|rollback` use them too. Claude's permissions here are in
+`.claude/settings.json`: it always asks before commit, push, `sudo`, `rm -rf`,
+`git reset --hard`, and never reads SSH/GPG/sops keys or `.env` files.
 
-- Starts in auto mode (`my.argus.autonomy = "auto"`): in Claude Code it
-  approves what it judges safe; OpenCode allows commands by default. Either
-  way it always asks before commit, push, `sudo`, `rm -rf`, `git reset
-  --hard`, and never reads SSH/GPG/sops keys or `.env` files. `"careful"`
-  pre-approves only reading logs/services/the inventory and verifying builds.
-- Applies changes itself, passwordless but narrow: `nixos-try` activates
-  `~/nixos` until the next reboot, `nixos-apply` makes it permanent,
-  `nixos-revert` undoes a try, `nixos-rollback` goes to the previous
-  generation. A polkit rule allows exactly those units for Argus's users
-  when logged in locally; `just try|switch|revert|rollback` use them too.
-  Low-risk additions (an app) are applied directly; anything that could break
-  the session or boot is tried first, and Argus asks "keep it?".
-- Keeps a notebook that follows you across machines, outside this repo:
-  `~/Documents/Argus/notebook.md` (what you prefer, numbered open tickets,
-  a log of what changed and what was diagnosed; host-tagged when it
-  matters) plus `hosts/<host>.md` for machine-specific notes. It's backed up
-  by Vorta; share `~/Documents/Argus` between your machines in Syncthing
-  once. `argus open` or "tickets" in `sys` lists open tickets.
-- Asks first for commits, pushes, sudo and anything you didn't ask for.
-- Daily check-up (and after a boot that applied an update): headless,
-  read-only, report in `~/.local/state/argus/reports`, a notification only
-  when something needs attention ("Talk to Argus" opens it with the report).
-  It also reads what each automatic update changed and warned about
-  (`/var/lib/auto-upgrade/changes.txt`, `warnings.txt`).
-- `argus check --force`, `argus last`, `argus review [report]`, `argus open`.
+Open problems go in the TODO list below, so every machine and agent sees them.
 
-Enabled per host by the `personal` role, for the host's admins
-(`my.argus.users`). Sign in once per machine (run `argus`). Pick the agent
-with `my.argus.harness` and optionally `my.argus.model`; only the selected
-one is installed:
+**Argus** (`features/ai/argus.nix`, enabled by the `personal` role for the
+host's admins) is the automatic part:
 
-| harness | role | check-up (read-only) | auto | careful |
-| --- | --- | --- | --- | --- |
-| `claude` (default) | system prompt | `dontAsk` + allowlist | auto mode (judged) | auto-accept edits |
-| `codex` | developer instructions | `exec --sandbox read-only` | `--approve-for-me` (judged) | `approval_policy = untrusted` |
-| `opencode` | agent prompt | deny-by-default agent | allow + always-ask list | ask |
-| `qwen` | system prompt | allowlist, rest refused | `auto` (judged) | `auto-edit` |
-| `gemini` | first message | allowlist, rest refused | `auto_edit` + allowlist | `default` + allowlist |
-| `copilot` | first message | `-p` + allowlist | `--assisted-approval` (judged) | allowlist, rest asks |
-| `cursor` | first message | `--mode plan` | (asks) | (asks) |
+- A daily check-up (and one after a boot that applied an update): headless,
+  read-only, report in `~/.local/state/argus/reports`. It looks at failed
+  services, new journal errors, disk space, what the last automatic update
+  changed and warned about (`/var/lib/auto-upgrade/changes.txt`,
+  `warnings.txt`), Vorta backups, the repo's state and a tried change still
+  active. Known issues come from the TODO list.
+- A notification only when something needs attention. Clicking it opens
+  kitty here with the agent and the report.
+- `argus check --force` (or `just checkup`), `argus last`, `argus review
+  [report]`.
 
-Goose, Crush and Amp aren't supported: none has a read-only unattended mode
-that can still run commands.
+Pick the check-up agent with `my.argus.harness` and optionally
+`my.argus.model`; only the selected one is installed by this feature. Sign in
+once per machine by running it.
+
+| harness | check-up (read-only) |
+| --- | --- |
+| `claude` (default) | `-p --permission-mode dontAsk` + allowlist |
+| `codex` | `exec --sandbox read-only`, `approval_policy = never` |
+| `opencode` | deny-by-default `argus-check` agent |
 
 ## Dev projects
 
@@ -420,23 +410,3 @@ Same flow, booted from a USB stick, with these differences:
 - [ ] Borg: declarative `services.borgbackup.jobs` (template in features/productivity/backup.nix)
 - [ ] Plasma: import shortcuts/panels with `rc2nix` from the Arch install
 - [ ] fwdesktop: verify ROCm on gfx1151 vs. Vulkan; remote builder + binary cache for fw13
-- [ ] Argus as its own project (decided 2026-11-27; planning in `~/Work/argus`,
-  start with its `docs/sprints/handoff.md`). A generic flake any NixOS config
-  can adopt, plus a desktop app with the Iris orb from daedalus. Built for
-  Jeff first; maybe public later; never upstream. Not a container: Argus
-  acts on the host, and its safety is the narrow units, git and try/keep.
-  This repo's part, phase by phase:
-  - [ ] Phase 1: `~/Work/argus` exports `nixosModules.repo`
-    (`nixos-from-repo`, the try/apply/revert/rollback units, the polkit
-    rule). `core/nixos-from-repo.nix` and the units in
-    `features/ai/argus.nix` move there; `auto-upgrade.nix`, `just` and
-    `sys` use the module (copied from `a343c29`).
-  - [ ] Phase 2: `homeManagerModules`/`nixosModules.argus` (the `argus`
-    command, harness launchers, the one permission list, check-ups, the
-    notebook, generic prompts). `features/ai/argus.nix` shrinks to an aspect
-    that sets options and adds Jeff's bits: the `just` commands, the Vorta
-    and drift checks, the personal half of `_argus-role.md`.
-  - [ ] Phase 3: the tools MCP server (answers from the pinned nixpkgs,
-    permissions enforced in one place). Phase 4: the desktop app (Electron,
-    ACP, a Keep button). Nothing to change here beyond the input bump.
-  - [ ] While developing: `--override-input argus path:/home/jsm/Work/argus`.

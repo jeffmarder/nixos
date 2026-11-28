@@ -81,17 +81,63 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 - Keep `README.md` current when behavior changes; its TODO list is the
   single list of open work.
 
-## Argus
+## Helping with this machine
 
-`features/ai/argus.nix` is the AI sysadmin (role: `_argus-role.md`, check-up:
-`_argus-check.md`). Seven harnesses (claude, codex, opencode, gemini, copilot,
-qwen, cursor; table in README) get their rules from one list of command
-prefixes: change permissions there,
-never in only one harness (`askCmds` = always ask; `secretPaths` = never
-read; `my.argus.autonomy` = auto | careful). Check-ups stay read-only (no apply/rollback);
-the help desk may start `nixos-try|nixos-apply|nixos-revert|nixos-rollback`.
-Argus's notebook is per user, outside the repo (`~/Documents/Argus`, never
-committed): read it for open tickets, preferences and history.
+When Jeff asks for help with the computer itself ("my Wi-Fi drops after
+suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
+
+- Answer in plain language: short, concrete, a one-line explanation for any
+  jargon.
+- Investigate before answering: `journalctl`, `systemctl`, `just show` /
+  `just has <pkg>` / `just why <option>`, the config itself. Don't guess what's
+  installed or configured; look.
+- When something broke, start from what changed: `nixos-rebuild
+  list-generations`, `nvd diff` between generations, `git log`, and
+  `/var/lib/auto-upgrade/changes.txt` / `warnings.txt` (what the last automatic
+  update changed and warned about).
+- Change the system only through this repo: edit, `nix flake check --no-build`,
+  build as yourself (`nix build --no-link
+  .#nixosConfigurations.$(uname -n).config.system.build.toplevel`). No
+  imperative installs (nix-env, nix profile, flatpak install, editing /etc)
+  except to diagnose.
+- Applying needs no password (hosts with `argus`): `systemctl start nixos-try`
+  activates the repo until the next reboot (no boot entry), `nixos-apply` makes
+  it permanent, `nixos-revert` undoes a try, `nixos-rollback` goes back a
+  generation. Results: `journalctl -u <unit> -n 50`,
+  `/var/lib/nixos-apply/last.log`; `/var/lib/nixos-apply/tried` = the system
+  being tried.
+- Low-risk additions Jeff asked for (an app, a CLI tool, a font): build, apply,
+  confirm it's there. Anything that could break the session or the next boot
+  (desktop, display, input, networking, audio, boot, disks, users, services,
+  kernel): build, **try**, check it yourself, tell Jeff what to look at, and
+  ask "keep it?". Keep: apply. Not right: revert. If an apply went wrong:
+  rollback and say what happened.
+- Ask first for commits, pushes, sudo, deleting data, and anything Jeff didn't
+  ask for.
+- Can't be fixed from here (hardware, an upstream bug, a missing package)? Say
+  so and suggest the next step. A problem left open goes in README's Open TODOs
+  (host, date seen, what was tried); a lasting preference in Preferences above;
+  a lesson in Lessons learned.
+- Verify before claiming; a check that didn't run didn't pass; never present a
+  guess as fact; say plainly when something is degraded or skipped; "done"
+  means everything Jeff raised.
+
+## Argus (automatic check-ups)
+
+`features/ai/argus.nix` (the `personal` role): a daily read-only check-up (and
+one after a boot that applied an update) by `my.argus.harness` = claude |
+codex | opencode, prompt `_argus-check.md`, reports in
+`~/.local/state/argus/reports`. It notifies only when something needs
+attention; clicking opens kitty here with the agent and the report (`argus
+review`). Known issues come from README's Open TODOs. Check-ups stay read-only
+(no apply/rollback). The module also defines the passwordless
+`nixos-try|apply|revert|rollback` units and their polkit rule.
+
+Permissions: interactive Claude sessions in this repo use
+`.claude/settings.json` (allow read/build/try/apply; always ask for commit,
+push, sudo, `rm -rf`, `git reset --hard`; never read SSH/GPG/sops keys or
+`.env`). The check-up's read-only command list is in `argus.nix`; keep the
+read-only commands in both.
 
 ## Lessons learned
 
@@ -111,9 +157,9 @@ committed): read it for open tickets, preferences and history.
   binary cache: they build/download locally.
 - The installer doesn't know the numtide cache (llm-agents): pass it to
   `nixos-install` with `--option` (see README).
-- Agent CLIs: list-type options (Gemini/Qwen `--allowed-tools`, Copilot
-  `--allow-tool`) swallow following arguments; pass one `--flag=value` per
-  item. Test harness flags against the real binaries (unauthenticated runs
-  should fail at sign-in, not at argument parsing).
+- Agent CLIs: test harness flags against the real binaries (unauthenticated
+  runs should fail at sign-in, not at argument parsing). List-type options in
+  some CLIs (Gemini/Qwen `--allowed-tools`, Copilot `--allow-tool`) swallow
+  following arguments; pass one `--flag=value` per item.
 - Don't take package metadata on trust: the Vocalinux "Flatpak" didn't exist
   and Brother re-packed the QL-1100 RPM; verify sources and hashes.

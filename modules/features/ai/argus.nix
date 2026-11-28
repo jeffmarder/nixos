@@ -1,36 +1,31 @@
-# Argus: an AI sysadmin and tech support for this machine.
+# Argus: automatic check-ups of this machine, and passwordless try/apply.
 #
-#   "Argus" in the app menu, or `argus`   ask for anything (help desk)
-#   argus check [--force]                 run a check-up now
-#   argus review [report]                 talk through a check-up report
-#   argus last                            show the latest report
-#   argus open                            open tickets (from the notebook)
-#
-# It works in ~/nixos: changes go through the repo (reviewable, revertible).
-# Reading logs/services/the inventory and editing the repo need no approval;
-# applying is passwordless but narrow (see below); commit/push/sudo ask first.
+#   argus check [--force]     run a check-up now (the timer runs it daily)
+#   argus last                show the latest report
+#   argus review [report]     open the agent in ~/nixos with a report to work through
 #
 # Check-ups run daily (and after a boot that applied an update), headless and
 # read-only, write a report to ~/.local/state/argus/reports and notify only
-# when something needs attention. Instructions: _argus-role.md, _argus-check.md.
-# Argus keeps a notebook per user, outside the repo: ~/Documents/Argus
-# (`my.argus.notebookDir`; backed up by Vorta, sync it with Syncthing):
-# notebook.md (preferences, open tickets, log; host-tagged), hosts/<host>.md.
+# when something needs attention; clicking the notification runs
+# `argus review` in kitty. Instructions: _argus-check.md. Known issues come
+# from README.md's Open TODOs.
+#
+# Help with the machine itself needs no launcher: start your agent in ~/nixos.
+# CLAUDE.md ("Helping with this machine") says how; .claude/settings.json holds
+# Claude's permissions there.
 #
 # Passwordless try/apply: `systemctl start nixos-try` activates ~/nixos until
 # the next reboot, `nixos-apply` makes it permanent, `nixos-revert` undoes a
 # try, `nixos-rollback` goes to the previous generation. A polkit rule lets
-# Argus's users start exactly these units without a password (when logged in
-# locally). That's effectively "whoever can edit ~/nixos can change
-# the system": no arbitrary root commands, every change is a git diff, logged
-# in the journal and undoable from the boot menu. `just switch` uses it too.
+# `my.argus.users` start exactly these units without a password (when logged
+# in locally). That's effectively "whoever can edit ~/nixos can change the
+# system": no arbitrary root commands, every change is a git diff, logged in
+# the journal and undoable from the boot menu. `just try|switch` use it too.
 #
 # Per host: import `argus` (the `personal` role does). Per user:
-# `my.argus.users` (default: the host's admins). Harness: `my.argus.harness`
-# = "claude" (default), "codex", "opencode", "gemini", "copilot", "qwen" or
-# "cursor"; optional `my.argus.model`. Autonomy:
-# `my.argus.autonomy` = "auto" (default; Claude Code auto mode) or "careful". Uses that
-# tool's own login (run `argus` once on a new machine and sign in).
+# `my.argus.users` (default: the host's admins). Check-up agent:
+# `my.argus.harness` = "claude" (default), "codex" or "opencode"; optional
+# `my.argus.model`. Uses that tool's own login.
 { config, inputs, ... }:
 let
   top = config;
@@ -73,34 +68,16 @@ in
           type = lib.types.listOf lib.types.str;
           default = lib.attrNames (lib.filterAttrs (_: u: u.admin) config.my.users);
           defaultText = "the host's admin users";
-          description = "Users who get Argus (and the passwordless apply) on this host.";
+          description = "Users who get check-ups (and the passwordless try/apply) on this host.";
         };
         harness = lib.mkOption {
           type = lib.types.enum [
             "claude"
             "codex"
             "opencode"
-            "gemini"
-            "copilot"
-            "qwen"
-            "cursor"
           ];
           default = "claude";
-          description = "Agent harness: Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Qwen Code or Cursor's agent.";
-        };
-        autonomy = lib.mkOption {
-          type = lib.types.enum [
-            "auto"
-            "careful"
-          ];
-          default = "auto";
-          description = ''
-            Help desk permissions. "auto": Claude Code's auto mode (it approves
-            actions it judges safe); OpenCode allows commands by default. Both
-            still always ask for the `askCmds` list and never read secrets.
-            "careful": only the pre-approved read/verify commands run without
-            asking. Check-ups are read-only either way.
-          '';
+          description = "Agent for check-ups and `argus review`: Claude Code, Codex or OpenCode.";
         };
         model = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
@@ -118,7 +95,7 @@ in
 
         home-manager.users = lib.genAttrs cfg.users (_: {
           imports = [ top.aspects.homeManager.argus ];
-          my.argus = { inherit (cfg) harness model autonomy; };
+          my.argus = { inherit (cfg) harness model; };
         });
 
         # Draft, then publish:
@@ -126,7 +103,7 @@ in
         #   nixos-apply   make ~/nixos the system, now and on every boot
         #   nixos-revert  undo a try: back to the saved system
         # $STATE_DIRECTORY/tried holds the system being tried, if any (read by
-        # the update notification, `sys` and Argus).
+        # the update notification, `sys` and the check-up).
         systemd.services.nixos-try = rebuildService "Try ~/nixos until the next reboot" ''
           set -o pipefail
           nixos-from-repo test 2>&1 | tee "$STATE_DIRECTORY/last.log"
@@ -152,7 +129,7 @@ in
         };
 
         security.polkit.extraConfig = ''
-          // Argus / `just try|switch|revert|rollback`: start these units without a password.
+          // Agents / `just try|switch|revert|rollback`: start these units without a password.
           polkit.addRule(function (action, subject) {
             if (action.id == "org.freedesktop.systemd1.manage-units" &&
                 ${builtins.toJSON units}.indexOf(action.lookup("unit")) >= 0 &&
@@ -176,12 +153,10 @@ in
     let
       cfg = config.my.argus;
       agents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-      notebook = cfg.notebookDir;
-      role =
-        builtins.readFile ./_argus-role.md + "\nYour notebook directory (ARGUS_NOTEBOOK): ${notebook}\n";
-      roleFile = pkgs.writeText "argus-role.md" role;
 
-      # One list of command prefixes, turned into each harness's rules.
+      # What a check-up may run and read (read-only). Interactive Claude
+      # sessions in ~/nixos use .claude/settings.json, which allows these too:
+      # keep the two in step.
       readonlyCmds = [
         "journalctl"
         "systemctl status"
@@ -223,27 +198,6 @@ in
         "nix eval"
         "nix flake metadata"
       ];
-      helpdeskCmds = [
-        "nix flake check"
-        "nix fmt"
-        "nix build"
-        "just diff"
-        "just check"
-        "just fmt"
-        "systemctl start nixos-try"
-        "systemctl start nixos-apply"
-        "systemctl start nixos-revert"
-        "systemctl start nixos-rollback"
-      ];
-      # Always ask, whatever the autonomy (both harnesses).
-      askCmds = [
-        "git commit"
-        "git push"
-        "git reset --hard"
-        "sudo"
-        "run0"
-        "rm -rf"
-      ];
       readPaths = [
         "~/nixos/**"
         "//var/lib/auto-upgrade/**"
@@ -252,7 +206,6 @@ in
         "~/.local/state/argus/**"
         "~/.cache/Vorta/**"
         "//etc/**"
-        "/${notebook}/**" # absolute: Claude Code wants //path
       ];
       secretPaths = [
         "~/.ssh/**"
@@ -261,9 +214,9 @@ in
         "**/.env"
       ];
 
-      claudeAllow =
-        cmds:
-        map (c: "Bash(${c}:*)") cmds
+      # Claude Code: --allowedTools / --disallowedTools for the check-up.
+      claudeCheckAllow =
+        map (c: "Bash(${c}:*)") readonlyCmds
         ++ map (p: "Read(${p})") readPaths
         ++ [
           "Grep"
@@ -272,88 +225,38 @@ in
           "WebFetch"
         ];
       claudeDeny = map (p: "Read(${p})") secretPaths;
-      # Help desk permissions as a settings file (allow/ask/deny).
-      claudeHelpdeskSettings = pkgs.writeText "argus-claude-settings.json" (
-        builtins.toJSON {
-          permissions = {
-            allow = claudeAllow (readonlyCmds ++ helpdeskCmds);
-            ask = map (c: "Bash(${c}:*)") askCmds;
-            deny = claudeDeny;
-          };
-        }
-      );
 
-      # OpenCode: same rules as agent permissions (globs on the command line).
-      ocBash =
-        default: cmds:
-        {
-          "*" = default;
-        }
-        // lib.genAttrs (map (c: "${c}*") cmds) (_: "allow")
-        // lib.genAttrs (map (c: "${c}*") askCmds) (_: if default == "deny" then "deny" else "ask");
-      ocRead = {
-        "*" = "allow";
-      }
-      // lib.genAttrs (map (p: lib.removePrefix "~/" (lib.removePrefix "**/" p)) secretPaths) (_: "deny");
+      # OpenCode: a deny-by-default agent for the check-up.
       opencodeConfig = pkgs.writeText "argus-opencode.json" (
         builtins.toJSON {
           "$schema" = "https://opencode.ai/config.json";
-          agent = {
-            argus = {
-              description = "Argus, the AI sysadmin (help desk)";
-              mode = "primary";
-              prompt = role;
-              permission = {
-                edit = "allow";
-                webfetch = "allow";
-                read = ocRead;
-                external_directory = {
-                  "*" = "ask";
-                  "${notebook}/**" = "allow";
-                };
-                bash = ocBash (if cfg.autonomy == "auto" then "allow" else "ask") (readonlyCmds ++ helpdeskCmds);
-              };
-            }
-            // lib.optionalAttrs (cfg.model != null) { inherit (cfg) model; };
-            argus-check = {
-              description = "Argus check-up (read-only)";
-              mode = "primary";
-              prompt = role;
-              permission = {
-                edit = "deny";
-                webfetch = "allow";
-                read = ocRead;
-                external_directory = {
-                  "*" = "deny";
-                  "${notebook}/**" = "allow";
-                };
-                bash = ocBash "deny" readonlyCmds;
-              };
-            }
-            // lib.optionalAttrs (cfg.model != null) { inherit (cfg) model; };
-          };
+          agent.argus-check = {
+            description = "Argus check-up (read-only)";
+            mode = "primary";
+            permission = {
+              edit = "deny";
+              webfetch = "allow";
+              read = {
+                "*" = "allow";
+              }
+              // lib.genAttrs (map (p: lib.removePrefix "~/" (lib.removePrefix "**/" p)) secretPaths) (_: "deny");
+              external_directory."*" = "deny";
+              bash = {
+                "*" = "deny";
+              }
+              // lib.genAttrs (map (c: "${c}*") readonlyCmds) (_: "allow");
+            };
+          }
+          // lib.optionalAttrs (cfg.model != null) { inherit (cfg) model; };
         }
       );
 
-      # The selected harness only: its package (nothing else gets installed)
-      # and the binary inside it.
+      # The selected harness only: its package (nothing else gets installed).
       harnesses = {
         claude = "${agents.claude-code}/bin/claude";
         codex = "${agents.codex}/bin/codex";
         opencode = "${agents.opencode}/bin/opencode";
-        gemini = "${agents.gemini-cli}/bin/gemini";
-        copilot = "${agents.copilot-cli}/bin/copilot";
-        qwen = "${agents.qwen-code}/bin/qwen";
-        cursor = "${agents.cursor-agent}/bin/cursor-agent";
       };
-
-      # Same command lists in each harness's rule syntax.
-      # One `--flag=value` per rule: these CLIs' list options otherwise swallow
-      # the arguments after them (Gemini then sees a stray positional prompt).
-      gemRules = map (c: "--allowed-tools=run_shell_command(${c})"); # Gemini CLI, Qwen Code
-      copilotRules = map (c: "--allow-tool=shell(${c})");
-      # Codex takes the role as a TOML string; JSON string escaping is valid TOML.
-      codexRoleFile = pkgs.writeText "argus-codex-role.toml" "developer_instructions=${builtins.toJSON role}";
 
       shellArray = name: list: "${name}=(${lib.escapeShellArgs list})";
 
@@ -362,12 +265,10 @@ in
         runtimeInputs = with pkgs; [
           coreutils
           findutils
-          gnugrep
           libnotify
           systemd
           less
           kitty
-          gawk
         ];
         text = ''
           self=$(readlink -f "$0") # this script, by store path (for units/kitty)
@@ -377,91 +278,42 @@ in
           repo="''${ARGUS_REPO:-${flakePath}}"
           state="''${XDG_STATE_HOME:-$HOME/.local/state}/argus"
           mkdir -p "$state/reports"
-          export OPENCODE_CONFIG=${opencodeConfig}
-          role=$(cat ${roleFile})
-          codex_role=$(cat ${codexRoleFile})
-          # The notebook follows the user across machines (synced, backed up).
-          export ARGUS_NOTEBOOK="''${ARGUS_NOTEBOOK:-${notebook}}"
-          mkdir -p "$ARGUS_NOTEBOOK/hosts"
-          [ -f "$ARGUS_NOTEBOOK/notebook.md" ] || install -m 644 ${./_argus-notebook.md} "$ARGUS_NOTEBOOK/notebook.md"
-          auto="''${ARGUS_AUTONOMY:-${cfg.autonomy}}"; [ "$auto" = auto ] || auto=""
-          ${shellArray "claude_check_allow" (claudeAllow readonlyCmds)}
+          ${shellArray "claude_check_allow" claudeCheckAllow}
           ${shellArray "claude_deny" claudeDeny}
-          ${shellArray "gem_readonly" (gemRules readonlyCmds)}
-          ${shellArray "gem_helpdesk" (gemRules (readonlyCmds ++ helpdeskCmds))}
-          ${shellArray "copilot_readonly" (copilotRules readonlyCmds)}
-          ${shellArray "copilot_helpdesk" (copilotRules (readonlyCmds ++ helpdeskCmds))}
 
-          # Harnesses without a system-prompt option get the role as the first message.
-          with_role() { printf '%s\n\n%s' "$role" "''${1:-Introduce yourself in one line and ask what I need help with.}"; }
           model_args() {
             [ -n "$model" ] || return 0
-            case "$harness" in codex | gemini | qwen) a+=(-m "$model") ;; *) a+=(--model "$model") ;; esac
+            case "$harness" in codex) a+=(-m "$model") ;; *) a+=(--model "$model") ;; esac
           }
 
-          # Help desk, with an optional opening message ($1).
-          interactive() {
-            cd "$repo"
-            local first="''${1:-}" a=()
-            model_args
-            case "$harness" in
-              claude)
-                [ -n "$first" ] && a=("$first" "''${a[@]}") # opening message goes first
-                exec "$bin" "''${a[@]}" --name Argus --append-system-prompt "$role" \
-                  --add-dir "$ARGUS_NOTEBOOK" --permission-mode "$([ -n "$auto" ] && echo auto || echo acceptEdits)" \
-                  --settings ${claudeHelpdeskSettings} ;;
-              codex)
-                if [ -n "$auto" ]; then a+=(--approve-for-me); else a+=(-s workspace-write -c 'approval_policy="untrusted"'); fi
-                [ -n "$first" ] && a+=("$first")
-                exec "$bin" -c "$codex_role" -c "sandbox_workspace_write.writable_roots=[\"$ARGUS_NOTEBOOK\"]" "''${a[@]}" ;;
-              opencode)
-                [ -n "$first" ] && a+=(--prompt "$first")
-                exec "$bin" --agent argus "''${a[@]}" ;;
-              gemini)
-                exec "$bin" "''${a[@]}" --include-directories="$ARGUS_NOTEBOOK" \
-                  --approval-mode "$([ -n "$auto" ] && echo auto_edit || echo default)" \
-                  -i "$(with_role "$first")" "''${gem_helpdesk[@]}" ;;
-              qwen)
-                [ -n "$first" ] && a+=(-i "$first")
-                exec "$bin" "''${a[@]}" --append-system-prompt "$role" --add-dir="$ARGUS_NOTEBOOK" \
-                  --approval-mode "$([ -n "$auto" ] && echo auto || echo auto-edit)" \
-                  "''${gem_helpdesk[@]}" ;;
-              copilot)
-                [ -n "$auto" ] && a+=(--assisted-approval)
-                exec "$bin" "''${a[@]}" --add-dir="$ARGUS_NOTEBOOK" -i "$(with_role "$first")" \
-                  "''${copilot_helpdesk[@]}" ;;
-              cursor)
-                # No judged auto mode: it asks before commands either way.
-                exec "$bin" "''${a[@]}" "$(with_role "$first")" ;;
-              *) echo "argus: unknown harness '$harness'" >&2; exit 2 ;;
-            esac
-          }
-
-          # One headless, read-only run: prompt in $1, report on stdout.
+          # One headless, read-only run in the repo: prompt in $1, report on stdout.
           headless() {
             local a=()
             model_args
+            cd "$repo"
             case "$harness" in
               claude)
-                "$bin" -p "$1" "''${a[@]}" --append-system-prompt "$role" --permission-mode dontAsk \
+                "$bin" -p "$1" "''${a[@]}" --permission-mode dontAsk \
                   --allowedTools "''${claude_check_allow[@]}" --disallowedTools "''${claude_deny[@]}" \
                   --no-session-persistence ;;
               codex)
-                "$bin" exec "''${a[@]}" -s read-only -c 'approval_policy="never"' -c "$codex_role" "$1" ;;
+                "$bin" exec "''${a[@]}" -s read-only -c 'approval_policy="never"' "$1" ;;
               opencode)
-                "$bin" run --agent argus-check "''${a[@]}" "$1" ;;
-              gemini)
-                "$bin" "''${a[@]}" --include-directories="$ARGUS_NOTEBOOK" --approval-mode default \
-                  -p "$(with_role "$1")" "''${gem_readonly[@]}" ;;
-              qwen)
-                "$bin" "''${a[@]}" --append-system-prompt "$role" --add-dir="$ARGUS_NOTEBOOK" \
-                  --approval-mode default "''${gem_readonly[@]}" -- "$1" ;;
-              copilot)
-                "$bin" "''${a[@]}" --add-dir="$ARGUS_NOTEBOOK" -p "$(with_role "$1")" \
-                  "''${copilot_readonly[@]}" ;;
-              cursor)
-                "$bin" "''${a[@]}" -p --mode plan "$(with_role "$1")" ;;
+                OPENCODE_CONFIG=${opencodeConfig} "$bin" run --agent argus-check "''${a[@]}" "$1" ;;
               *) echo "argus: unknown harness '$harness'" >&2; return 2 ;;
+            esac
+          }
+
+          # The agent, interactive in the repo, with an opening message ($1).
+          # Instructions come from the repo (CLAUDE.md / AGENTS.md).
+          interactive() {
+            local a=()
+            model_args
+            cd "$repo"
+            case "$harness" in
+              claude | codex) exec "$bin" "''${a[@]}" "$1" ;;
+              opencode) exec "$bin" "''${a[@]}" --prompt "$1" ;;
+              *) echo "argus: unknown harness '$harness'" >&2; exit 2 ;;
             esac
           }
 
@@ -478,10 +330,9 @@ in
             fi
             prev=$(latest)
             report="$state/reports/$(date +%F-%H%M).md"
-            cd "$repo"
             if ! headless "$(cat ${./_argus-check.md})
 
-          Context: host $(uname -n); notebook directory $ARGUS_NOTEBOOK; now $(date '+%F %H:%M'); last check $([ "$last" -gt 0 ] && date -d "@$last" '+%F %H:%M' || echo never); previous report: ''${prev:-none}." \
+          Context: host $(uname -n); now $(date '+%F %H:%M'); last check $([ "$last" -gt 0 ] && date -d "@$last" '+%F %H:%M' || echo never); previous report: ''${prev:-none}." \
               >"$report.tmp" 2>"$state/last-error.log"; then
               rm -f "$report.tmp"
               echo "argus: check-up didn't run (offline or not signed in?): see $state/last-error.log" >&2
@@ -500,23 +351,24 @@ in
             esac
           }
 
+          # A click on the button, or on the notification itself ("default"), opens it.
           notify() {
             local action
             action=$(timeout 12h notify-send --app-name=Argus --icon=help-browser --wait \
-              --action=open="Talk to Argus" "Argus: needs your attention" "$2" || true)
-            if [ "$action" = open ]; then
-              exec kitty --title Argus "$self" review "$1"
-            fi
+              --action=default="Look into it" --action=open="Look into it" \
+              "Argus: check-up needs your attention" "$2" || true)
+            case "$action" in
+              default | open) exec kitty --title "Argus check-up" "$self" review "$1" ;;
+            esac
           }
 
           case "''${1:-}" in
-            "") interactive ;;
             check) shift; check "$@" ;;
             notify) notify "$2" "$3" ;;
             review)
               r="''${2:-$(latest)}"
               [ -n "$r" ] || { echo "No check-up reports yet: argus check --force" >&2; exit 1; }
-              interactive "Here is my latest check-up report ($r):
+              interactive "Here is the latest check-up report ($r):
 
           $(cat "$r")
 
@@ -524,15 +376,7 @@ in
             last)
               r=$(latest); [ -n "$r" ] || { echo "No reports yet: argus check --force"; exit 0; }
               less -RFX "$r" ;;
-            open)
-              nb="$ARGUS_NOTEBOOK/notebook.md"
-              # Tickets only: "- #N ..." lines and their indented continuations,
-              # skipping <!-- comments --> (the template's format notes).
-              awk '/<!--/ { c = 1 } c { if (/-->/) c = 0; next }
-                   /^## Open/ { f = 1; next } /^## / { f = 0 }
-                   f && /^- #/ { t = 1; print; next }
-                   f && t && /^  +[^ ]/ { print; next } { t = 0 }' "$nb" | grep . || echo "No open tickets." ;;
-            *) echo "usage: argus [check [--force] | review [report] | last | open]" >&2; exit 2 ;;
+            *) echo "usage: argus check [--force] | last | review [report]" >&2; exit 2 ;;
           esac
         '';
       };
@@ -544,10 +388,6 @@ in
             "claude"
             "codex"
             "opencode"
-            "gemini"
-            "copilot"
-            "qwen"
-            "cursor"
           ];
           default = "claude";
         };
@@ -555,33 +395,10 @@ in
           type = lib.types.nullOr lib.types.str;
           default = null;
         };
-        autonomy = lib.mkOption {
-          type = lib.types.enum [
-            "auto"
-            "careful"
-          ];
-          default = "auto";
-        };
-        notebookDir = lib.mkOption {
-          type = lib.types.str;
-          default = "${config.home.homeDirectory}/Documents/Argus";
-          description = "Argus's notebook (per user; sync it between machines with Syncthing).";
-        };
       };
 
       config = {
-        home.packages = [
-          argus
-          (pkgs.makeDesktopItem {
-            name = "argus";
-            desktopName = "Argus";
-            genericName = "AI sysadmin";
-            comment = "Ask Argus, your AI sysadmin, about anything on this computer";
-            exec = "kitty --title Argus argus";
-            icon = "help-browser";
-            categories = [ "System" ];
-          })
-        ];
+        home.packages = [ argus ];
 
         systemd.user.services.argus-check = {
           Unit.Description = "Argus check-up";

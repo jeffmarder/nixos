@@ -79,20 +79,15 @@ search term:
 
 # ---- argus -----------------------------------------------------------------
 
-# Ask Argus, the AI sysadmin, anything
-[group('argus')]
-ask:
-    argus
-
 # Run an Argus check-up now and show the report
 [group('argus')]
 checkup:
     argus check --force && argus last
 
-# Argus's open tickets (from its notebook, ~/Documents/Argus)
+# Work through the latest check-up report with the agent
 [group('argus')]
-tickets:
-    @argus open
+review:
+    argus review
 
 # ---- create ----------------------------------------------------------------
 
