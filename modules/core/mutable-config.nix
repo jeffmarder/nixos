@@ -13,7 +13,7 @@ let
   inherit (config.my) flakePath;
 in
 {
-  flake.modules.homeManager.core =
+  homeManager.modules.core =
     { config, lib, ... }:
     {
       options.my.mutableConfig = lib.mkOption {

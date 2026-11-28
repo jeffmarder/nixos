@@ -1,16 +1,25 @@
-# Me. Import `jsm` on a host to give me an account there.
+# Me, with my whole setup. Import `jsm` on a host to give me an account there.
 #
-# The Home Manager part is mine alone (other users on the same host don't get
-# it): identity, SSH hosts, and syncthing, which syncs *my* files wherever I log in.
-{ config, ... }:
+# Everything in modules/users/jsm/ comes along: my account, my Home Manager
+# config (identity, SSH hosts, Syncthing, Plasma, apps) and the system parts
+# that are mine (NetBird, Wi-Fi networks, Mullvad, label printer, voice
+# typing, Argus). Other users on the same host get none of my Home Manager
+# config.
+{ lib, config, ... }:
 let
-  top = config;
   name = "jsm";
 in
 {
-  flake.modules.nixos.jsm = {
-    imports = [ top.aspects.nixos.syncthing ]; # opens its ports on the host
+  options.nixos.modules.${name} = lib.mkOption {
+    type = lib.types.deferredModule;
+    description = "Jeff: account, home setup and his own services.";
+  };
+  options.homeManager.modules.${name} = lib.mkOption {
+    type = lib.types.deferredModule;
+    description = "Jeff's Home Manager config, for his account only.";
+  };
 
+  config.nixos.modules.${name} = {
     my.users.${name} = {
       fullName = "Jeff Marder";
       admin = true;
@@ -19,14 +28,12 @@ in
       ];
     };
 
-    home-manager.users.${name}.imports = [ top.aspects.homeManager.jsm ];
+    home-manager.users.${name}.imports = [ config.homeManager.modules.${name} ];
   };
 
-  flake.modules.homeManager.jsm = {
-    imports = [ top.aspects.homeManager.syncthing ];
-
+  config.homeManager.modules.${name} = {
     # ControlD DNS-over-TLS on any NetworkManager connection (declared networks
-    # in features/network/wifi.nix get it automatically). The resolver comes
+    # in wifi.nix get it automatically). The resolver comes
     # from secrets, so it isn't in this repo.
     programs.zsh.initContent = ''
       controld-on() {

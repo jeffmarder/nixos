@@ -69,5 +69,11 @@
     llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
-  outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } (inputs.import-tree ./modules);
+  # Every .nix file under ./modules is a flake-parts module, except files or
+  # folders starting with `_` and `*.pkg.nix` (packages, used via callPackage).
+  outputs =
+    inputs:
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } (
+      inputs.import-tree.filterNot (inputs.nixpkgs.lib.hasSuffix ".pkg.nix") ./modules
+    );
 }

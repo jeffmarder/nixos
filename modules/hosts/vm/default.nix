@@ -5,19 +5,12 @@
 #   rehearse the real thing: disko, nixos-install, secrets, secure boot.
 { config, ... }:
 {
-  configurations.nixos.vm.channel = "unstable"; # newest everything; stable is the default
-  configurations.nixos.vm.module = {
-    imports = with config.aspects.nixos; [
-      # what kind of machine
-      core
-      disk
-      vm-guest
-      # who uses it
-      jsm
-      # what I do on it (gaming/media/local AI skipped: no GPU in a VM)
-      workstation
-      personal
-      productivity
+  nixos.configurations.vm.channel = "unstable"; # newest everything; stable is the default
+  nixos.configurations.vm.module = {
+    imports = with config.nixos.modules; [
+      vm-guest # what it is
+      jsm # who uses it
+      productivity # what it's for (gaming, media, local AI skipped: no GPU in a VM)
       dev
       ai
     ];

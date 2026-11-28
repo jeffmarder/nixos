@@ -1,22 +1,31 @@
 # A shared, non-admin account (e.g. for whoever uses the family machine).
 #
-# To add a person: copy this file to modules/users/<name>.nix, change `name`
-# and `fullName`, and add `<name>` to a host's imports. Put things only they
-# should have in their Home Manager section below (apps, Plasma tweaks, ...).
-{ config, ... }:
+# To add a person: `just new-user <name> "<Full Name>"` (or copy this file),
+# then add `<name>` to a host's imports. Put things only they should have in
+# their Home Manager section below (apps, Plasma tweaks, ...).
+{ lib, config, ... }:
 let
-  top = config;
   name = "guest";
 in
 {
-  flake.modules.nixos.guest = {
+  options.nixos.modules.${name} = lib.mkOption {
+    type = lib.types.deferredModule;
+    description = "Guest: a shared non-admin account.";
+  };
+  options.homeManager.modules.${name} = lib.mkOption {
+    type = lib.types.deferredModule;
+    default = { };
+    description = "Guest's Home Manager config.";
+  };
+
+  config.nixos.modules.${name} = {
     my.users.${name} = {
       fullName = "Guest";
     };
-    home-manager.users.${name}.imports = [ top.aspects.homeManager.guest ];
+    home-manager.users.${name}.imports = [ config.homeManager.modules.${name} ];
   };
 
-  flake.modules.homeManager.guest = {
+  config.homeManager.modules.${name} = {
     # e.g. home.packages = [ pkgs.tuxpaint ];
   };
 }

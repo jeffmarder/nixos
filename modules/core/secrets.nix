@@ -12,7 +12,7 @@ let
   haveSecrets = builtins.pathExists commonFile;
 in
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { lib, ... }:
     {
       imports = [ inputs.sops-nix.nixosModules.sops ];
@@ -27,7 +27,7 @@ in
       config = {
         sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
         sops.defaultSopsFile = lib.mkIf haveSecrets commonFile;
-        # Declare secrets in the feature that uses them, e.g. features/network/wifi.nix.
+        # Declare secrets in the feature that uses them, e.g. modules/users/jsm/wifi.nix.
       };
     };
 }

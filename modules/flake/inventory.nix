@@ -1,7 +1,7 @@
 # `nix eval .#inventory.<host>`: a host's setup, computed from its real config.
 #
 # Answers "what is on this machine?" without reading every file: who has an
-# account, the aspects it imports, every enabled NixOS service and program,
+# account, every enabled NixOS service and program,
 # every installed package, and the same for each person's Home Manager setup.
 # Because it's derived from the evaluated config, it can't drift from reality.
 # `just show`, `just compare` use it.
@@ -47,7 +47,6 @@ let
       nixos = c.system.nixos.label;
       inherit (c.my) channel;
       kernel = c.boot.kernelPackages.kernel.version;
-      aspects = sorted c.my.aspects;
       users = lib.mapAttrs (name: u: {
         inherit (u) fullName admin;
         groups = sorted c.users.users.${name}.extraGroups;
@@ -61,7 +60,6 @@ let
         packages = packageNames c.environment.systemPackages;
       };
       home = lib.mapAttrs (_: hm: {
-        aspects = sorted hm.my.aspects;
         programs = enabledIn hmo.programs hm.programs;
         services = enabledIn hmo.services hm.services;
         packages = packageNames hm.home.packages;
@@ -69,7 +67,7 @@ let
       }) c.home-manager.users;
     };
   # Where does package `name` come from on this host? (`just has <pkg>`)
-  # System packages report the file + aspect that added them (from the module
+  # System packages report the file that added them (from the module
   # system's own bookkeeping); Home Manager reports which users have it.
   whereIs =
     system: name:

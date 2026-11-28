@@ -1,6 +1,6 @@
 # Networking, DNS, firewall, mDNS. Replaces ufw on Arch.
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { lib, ... }:
     {
       networking = {

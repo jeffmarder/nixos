@@ -1,27 +1,23 @@
 # Home Manager runs as part of the NixOS build: one `nh os switch` updates both.
 #
-# Every NixOS aspect can carry a Home Manager aspect of the same name. Roles
-# pull them in with `home-manager.sharedModules`, so a host never has to wire
-# the two halves together by hand.
+# Every role has a Home Manager side (`homeManager.modules.<role>`) that comes
+# along for every user on the host (modules/roles.nix); a user file attaches
+# that person's own (`homeManager.modules.<name>`).
 #
 # The Home Manager NixOS module itself is added in modules/flake/hosts.nix,
 # matching the host's channel (master for unstable, the release for stable).
-{ inputs, config, ... }:
-let
-  top = config;
-in
+{ inputs, ... }:
 {
-  flake.modules.nixos.core = {
+  nixos.modules.core = {
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
       # If HM would overwrite an existing file, move it aside instead of failing.
       backupFileExtension = "hm-backup";
-      sharedModules = [ top.aspects.homeManager.core ];
     };
   };
 
-  flake.modules.homeManager.core =
+  homeManager.modules.core =
     { lib, ... }:
     {
       # plasma-manager for everyone: anyone can declare their own KDE settings

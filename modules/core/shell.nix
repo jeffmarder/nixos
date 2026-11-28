@@ -1,17 +1,13 @@
 # zsh + starship, for every user. No oh-my-zsh: Home Manager covers the parts
 # that were used (completion, autosuggestions, syntax highlighting).
-{ config, inputs, ... }:
-let
-  top = config;
-in
+{ inputs, ... }:
 {
-  flake.modules.nixos.core = {
+  nixos.modules.core = {
     programs.zsh.enable = true; # registers zsh as a login shell system-wide
     environment.pathsToLink = [ "/share/zsh" ]; # completions for system packages
-    home-manager.sharedModules = [ top.aspects.homeManager.shell ];
   };
 
-  flake.modules.homeManager.shell = {
+  homeManager.modules.core = {
     programs.zsh = {
       enable = true;
       enableCompletion = true;

@@ -8,7 +8,7 @@
 # Features that need a group for their users (libvirtd, podman, ...) add it to
 # `my.userGroups`; every user on that host gets it.
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     {
       config,
       lib,

@@ -17,7 +17,7 @@ let
   inherit (config.my) flakePath;
 in
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     {
       config,
       lib,

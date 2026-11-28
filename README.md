@@ -11,101 +11,115 @@ All my machines, declared. NixOS + Home Manager, flake-parts, dendritic layout.
 
 ## How to read this repo
 
-Three layers, each a plain list you can read top to bottom:
+A host file says what the machine is, who uses it and what it's for. This is
+all of `modules/hosts/fw13/default.nix` that matters:
 
+```nix
+imports = with config.nixos.modules; [
+  laptop framework                 # what it is
+  jsm                              # who uses it
+  productivity dev gaming ai media # what it's for
+];
+my.framework.chargeLimit = 80;     # + whatever is specific to this machine
 ```
-host    = traits + users + roles + host settings    modules/hosts/<name>/default.nix
-user    = an account + that person's own setup      modules/users/<name>.nix
-role    = a bundle of features                      modules/roles/*.nix
-feature = one app/concern, system + user side       modules/features/**/*.nix
-```
 
-Plus `core` (modules/core/, every host gets it) and **traits**: what kind of
-machine (`laptop`, `vm-guest`), as opposed to roles: what it's used for.
+Three words:
 
-Roles: `workstation` (generic desktop, anyone's), `personal` (my machines only:
-NetBird, Mullvad, label printer, voice typing), `productivity`, `dev`,
-`gaming`, `ai`, `media`. A host can also import single features (`family` takes
-just `office` instead of all of `productivity`).
+- **host**: one machine. `modules/hosts/<name>/default.nix`, plus its
+  `_hardware.nix`.
+- **role**: something a machine is or is for. Listed with a one-line
+  description in `modules/roles.nix`; its files are in `modules/<role>`
+  (a single file or a folder). `core` (`modules/core/`) is the role every host
+  gets without listing it: Nix, boot, disk, users, network, shell, the Plasma
+  desktop.
+- **user**: a person, with everything that's theirs. `modules/users/<name>`.
 
-**To see what a machine actually has**, don't read files, ask the config:
+Roles: `laptop`, `framework`, `vm-guest`, `productivity`, `dev`, `gaming`,
+`ai`, `local-llm`, `media`, `secure-boot`.
+
+To see how a role is set up, open its folder. To check what a machine ended up
+with, or where a package comes from:
 
 ```sh
-just aspects fw13            # every feature/role/trait it ends up with
-just show fw13               # + enabled services, programs, all packages (system & home)
-just compare fw13 fwdesktop  # exactly how two machines differ
-just why services.openssh.enable fw13   # which files set it, final value
+just show fw13               # users, enabled services and programs, all packages
+just compare fw13 fwdesktop  # how two machines differ
+just has firefox             # which hosts/users have it, and which file adds it
+just why services.openssh.enable fw13   # which files set an option, final value
 just drift                   # app-written changes in ./config not yet committed
 ```
-
-These are computed from the evaluated config (`modules/flake/inventory.nix`),
-so they can't go stale the way notes or a mental model do.
 
 ## Layout
 
 ```
-flake.nix                 inputs only; outputs = every file under ./modules
+flake.nix                 inputs; outputs = every file under ./modules
 modules/
-  flake/                  plumbing: hosts -> nixosConfigurations (per-host channel), aspects view, inventory
-  meta/me.nix             facts used everywhere: repo path, timezone, locale
-  core/                   every host: nix, boot, users, network, ssh, secrets, shell, cli, HM
-  features/<area>/        one concern per file (plasma, kitty, steam, framework, disk...)
-  users/                  people: jsm/ (admin; default.nix + plasma.nix), guest.nix (template)
-  roles/                  workstation, personal, productivity, dev, gaming, ai, media
-  traits/                 laptop, vm-guest
-  hosts/<name>/           default.nix (the manifest) + _hardware.nix
+  roles.nix               the list of roles, one line each
+  core/                   every host: nix, boot, disk, users, network, ssh, secrets, shell, HM
+    desktop/              Plasma, audio, fonts, browsers, Flatpak, kitty, theme, ...
+  <role>.nix, <role>/     each other role: laptop, framework, dev/, gaming/, productivity/, ...
+  users/                  people: jsm/ (me, my whole setup), guest.nix (template)
+  hosts/<name>/           default.nix (the host) + _hardware.nix
+  flake/                  plumbing: hosts -> systems (per-host channel), inventory,
+                          formatter, me.nix (repo path, timezone, locale)
 config/                   writable app configs, symlinked into ~/.config (nvim, zed)
 secrets/                  sops-encrypted secrets (see secrets/README.md)
 justfile                  everyday commands
 ```
 
-Every `.nix` file under `modules/` is loaded automatically
-([import-tree](https://github.com/vic/import-tree)); files or dirs starting
-with `_` are skipped (used for plain NixOS modules like `_hardware.nix`).
-Moving or renaming a file never breaks anything: names come from what the file
-defines, not where it lives.
+## The dendritic pattern
 
-## Dendritic in one example
+This repo follows [the dendritic pattern](https://github.com/mightyiam/dendritic):
 
-A feature file defines named **aspects** for one or more module classes:
+- Every `.nix` file under `modules/` is a flake-parts module, loaded
+  automatically ([import-tree](https://github.com/vic/import-tree)). Files or
+  folders starting with `_` are skipped (`_hardware.nix`), and so are
+  `*.pkg.nix` files (packages, used with `callPackage`).
+- A file implements one thing, for every kind of config it touches: the system
+  side in `nixos.modules.<role>`, the per-user side in
+  `homeManager.modules.<role>`. Several files add to the same role, so a host
+  lists a handful of names, not every app.
 
 ```nix
-# modules/features/terminals/kitty.nix
-{ config, ... }: {
-  flake.modules.nixos.kitty.home-manager.sharedModules = [ config.aspects.homeManager.kitty ];
-  flake.modules.homeManager.kitty.programs.kitty = { enable = true; settings = { ... }; };
+# modules/gaming/steam.nix
+{
+  nixos.modules.gaming = { pkgs, ... }: {
+    programs.steam.enable = true;
+    environment.systemPackages = [ pkgs.mangohud ];
+  };
 }
 ```
 
-Roles and hosts import aspects by name from `config.aspects.<class>.<name>`
-(a de-duplicated view of `flake.modules`). Importing the NixOS half of a feature
-brings its Home Manager half along, so a host never wires the two up by hand.
+A role's Home Manager side comes along for every user on a host with that
+role (`modules/roles.nix` wires it), so nothing is wired up by hand. Because
+roles are declared options, a typo like `nixos.modules.gamign` is an error,
+not a new empty role.
 
-**Importing is enabling.** There are no `roles.gaming.enable` flags; a host
-lists what it has. Options exist only for real per-host knobs:
-`my.disk.device`, `my.framework.chargeLimit`, `my.localLlm.backend`.
+**Importing is enabling.** There are no `enable` flags for roles; a host lists
+what it has. Options exist only for real per-host knobs: `my.disk.device`,
+`my.framework.chargeLimit`, `my.localLlm.backend`. Hosts override anything a
+role sets (roles use `lib.mkDefault` for values meant to be overridden).
 
 ## Users
 
-A user file defines the account (`my.users.<name>`: full name, admin or not,
-SSH keys, extra groups) and that person's own Home Manager config. Add a person
-to a host by importing them. Two kinds of user-level config:
+A user is a folder (or one file) under `modules/users/`. It declares
+`nixos.modules.<name>` (the account, `my.users.<name>`: full name, admin or
+not, SSH keys, plus anything system-side that's theirs) and
+`homeManager.modules.<name>` (their own Home Manager config, for them only).
+Add a person to a host by listing them in its imports.
 
-- **Shared**: Home Manager parts of the host's features (shell, terminals,
-  Plasma settings) apply to *everyone* on that host.
-- **Personal**: what's in their user file(s) applies only to them, on every
-  host they're on. Mine: git identity, SSH hosts, syncthing, ControlD
-  functions (`users/jsm/default.nix`) and my whole Plasma setup: theme, fonts,
-  touchpad, panel and app menu, KRunner (`users/jsm/plasma.nix`).
+- **Shared**: the Home Manager side of the host's roles (shell, terminal,
+  editors) applies to *everyone* on that host.
+- **Theirs**: what's in their user folder applies only to them, on every host
+  they're on. Mine (`users/jsm/`): git identity, SSH hosts, Syncthing,
+  ControlD functions, apps, my whole Plasma setup (`plasma.nix`), and the
+  system parts that are mine: NetBird, Wi-Fi networks, Mullvad, the label
+  printer, voice typing, Argus. They come with me to the family PC too.
 
-A person can be one file (`guest.nix`) or a folder whose files all add to
-the same aspect (`jsm/`).
-
-Per-host, per-person tweaks go in the host file:
+Per-host, per-person tweaks go in the host file, e.g.
 `home-manager.users.jsm.services.syncthing.enable = false;`
 
-New person: copy `modules/users/guest.nix` to `modules/users/<name>.nix`, edit
-the name, import `<name>` on the hosts they use.
+New person: `just new-user alice "Alice Smith"`, then add `alice` to the
+hosts they use.
 
 ## Immutable vs. mutable config
 
@@ -121,11 +135,11 @@ the name, import `<name>` on the hosts they use.
 - **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
 
 **Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf, lazygit and the
-starship prompt, set once in `features/desktop/theme.nix` with
+starship prompt, set once in `modules/core/desktop/theme.nix` with
 [Stylix](https://github.com/nix-community/stylix). It's opt-in per app:
 Plasma, SDDM and GTK/Qt apps keep the look from `plasma.nix`; Neovim (LazyVim)
-picks its own colors. Hosts without the feature get the prompt's gruvbox
-palette from `core/_starship.toml`.
+picks its own colors. Without Stylix, the prompt falls back to the gruvbox
+palette in `core/_starship.toml`.
 
 ## Everyday
 
@@ -197,20 +211,21 @@ with `my.autoUpgrade.dates`.
 ### Add things
 
 Scaffolding recipes create the file, stage it (flakes only see files git
-knows about), and print the one line you still add by hand:
+knows about), and say what's next:
 
 ```sh
-just new-feature dev rust        # modules/features/dev/rust.nix
+just new-feature dev rust        # modules/dev/rust.nix: every host with `dev` gets it
 just new-user alice "Alice Smith"
 just new-host laptop2
 just search obsidian             # nixpkgs (pinned) + Flathub
 just has firefox                 # which hosts/users have it, and what adds it
 ```
 
-- **An app to a role**: add it to the relevant feature file, or create
-  `modules/features/<area>/<app>.nix` and list it in a role.
-- **A role**: `modules/roles/<role>.nix` importing features; add it to hosts.
-- **A person**: copy `modules/users/guest.nix` (see Users above).
+- **An app to a role**: add it to one of the role's files, or a new file in
+  its folder (`just new-feature`). Nothing else to wire up.
+- **A role**: a line in `modules/roles.nix`, then files that write
+  `nixos.modules.<role>` in `modules/<role>`; list it on hosts.
+- **A person**: `just new-user` (see Users above).
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
 
@@ -236,8 +251,8 @@ try|switch|revert|rollback` use them too. Claude's permissions here are in
 
 Open problems go in the TODO list below, so every machine and agent sees them.
 
-**Argus** (`features/ai/argus.nix`, enabled by the `personal` role for the
-host's admins) is the automatic part:
+**Argus** (`modules/users/jsm/argus.nix`, part of `jsm`, for the host's
+admins) is the automatic part:
 
 - A daily check-up (and one after a boot that applied an update): headless,
   read-only, report in `~/.local/state/argus/reports`. It looks at failed
@@ -281,7 +296,7 @@ once per project; `nix flake update` in the project bumps its tools.
 
 ## Disk encryption
 
-Every real machine is encrypted (`features/system/disk.nix`): LUKS2 over the
+Every real machine is encrypted (`modules/core/disk.nix`): LUKS2 over the
 whole root partition (system, `/home`, `/nix`, logs). Only the small boot
 partition is plain, and there's no disk swap (zram only), so nothing
 unencrypted ever reaches the disk. The `vm` host is the exception
@@ -301,7 +316,7 @@ but booting anything unsigned falls back to the passphrase. So per machine,
 in this order:
 
 1. Install (disko asks for the passphrase).
-2. Turn on Secure Boot (`features/system/secure-boot.nix`).
+2. Turn on Secure Boot (`modules/secure-boot.nix`).
 3. `just recovery-key`: it's printed once; put it in Bitwarden.
 4. `just enroll-tpm pin` (laptop) or `just enroll-tpm` (desktop).
 
@@ -314,7 +329,7 @@ How it works: boot the NixOS installer but **don't use its installer**. From a
 terminal, with this repo in hand:
 
 1. **disko** reads the host's disk layout from this flake
-   (`features/system/disk.nix`), then wipes, partitions, formats and mounts
+   (`modules/core/disk.nix`), then wipes, partitions, formats and mounts
    the disk at `/mnt`. This replaces the installer's partitioning step.
 2. **nixos-install** builds the host's whole config (system + Home Manager)
    onto `/mnt`, including the bootloader.
@@ -375,7 +390,7 @@ sudo poweroff
 
 - `--no-root-passwd`: root has no password; `jsm` is an admin and uses sudo.
 - The `--option` lines add numtide's binary cache. The installed system has it
-  configured (`features/ai/assistants.nix`), but the installer doesn't, and
+  configured (`modules/ai.nix`), but the installer doesn't, and
   without it the AI tools get built from source, which can fail when an
   upstream download server refuses connections.
 - If the install stops partway, fix the problem and run the same
@@ -400,9 +415,8 @@ git clone https://github.com/jeffmarder/nixos ~/nixos   # (or gh repo clone, if 
 
 ```sh
 cd ~/nixos
-just aspects                 # what this machine is made of
 just show | less             # everything on it
-# edit something (e.g. add a package to a feature), then:
+# edit something (e.g. add a package to a role), then:
 just switch                  # shows the diff, applies it
 ```
 
@@ -437,11 +451,11 @@ Same flow, booted from a USB stick, with these differences:
 - [ ] Stable channel: bump `nixpkgs-stable` / `home-manager-stable` to 27.05 when it's released (~May 2027; 26.11 support ends ~June 2027)
 - [ ] `my.disk.device`: switch to `/dev/disk/by-id/...` paths on real hardware
 - [ ] Secrets: create age key + `secrets/common.yaml` (ControlD resolver, Wi-Fi passwords), move user password into sops
-- [ ] Wi-Fi: list networks in `features/network/wifi.nix`
+- [ ] Wi-Fi: list networks in `modules/users/jsm/wifi.nix`
 - [ ] Secure Boot + TPM2 on fw13 and fwdesktop
-- [x] Brother QL-1100 label printer: packaged + CUPS queue (features/desktop/label-printer.nix)
+- [x] Brother QL-1100 label printer: packaged + CUPS queue (modules/users/jsm/label-printer.nix)
 - [ ] Label printer: set `my.labelPrinter.deviceUri` if `lpinfo -v` shows a serial-specific URI
 - [ ] family: hardware (`fastfetch`), disk, real accounts for family members
-- [ ] Borg: declarative `services.borgbackup.jobs` (template in features/productivity/backup.nix)
+- [ ] Borg: declarative `services.borgbackup.jobs` (template in modules/productivity/backup.nix)
 - [ ] Plasma: import shortcuts/panels with `rc2nix` from the Arch install
 - [ ] fwdesktop: verify ROCm on gfx1151 vs. Vulkan; remote builder + binary cache for fw13

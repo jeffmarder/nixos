@@ -12,15 +12,10 @@ default:
 
 # ---- understand ------------------------------------------------------------
 
-# Everything on a host: aspects, enabled services/programs, packages
+# Everything on a host: users, enabled services/programs, packages
 [group('look')]
 show h=host:
     nix eval --json .#inventory.{{ h }} | jq
-
-# Just the aspects (features, roles, traits) a host ends up with
-[group('look')]
-aspects h=host:
-    @nix eval --json .#inventory.{{ h }}.aspects | jq -r '.[]' | column
 
 # How two hosts differ: just compare fw13 fwdesktop
 [group('look')]
@@ -58,7 +53,7 @@ has pkg h="":
     for host in $hosts; do
       nix eval --json ".#lib.whereIs.$host" --apply "f: f \"$pkg\"" | jq -r --arg h "$host" --arg pkg "$pkg" '
         def where: sub("^/nix/store/[^/]+-source/"; "")
-          | sub(", via option flake\\.modules\\.[^.]+\\.(?<a>.*)$"; "  (aspect \(.a))")
+          | sub(", via option nixos\\.modules\\.(?<a>.*)$"; "  (role or user \(.a))")
           | if startswith("nixos/") then "nixpkgs: " + . + "  (enabled by a NixOS option)" else . end;
         if (.system + .home + .homePrograms + .flatpaks | length) == 0 then "\($h): -"
         else "\($h):",
@@ -100,70 +95,76 @@ new-user name fullname=name:
     [[ "$name" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "invalid username: $name (lowercase, digits, - _)" >&2; exit 1; }
     [[ "$full" != *'"'* && "$full" != *'\'* ]] || { echo "full name can't contain \" or \\" >&2; exit 1; }
     file="modules/users/$name.nix"
-    just _check-new "$name" "$file"
+    [[ ! -e "$file" && ! -e "modules/users/$name" ]] || { echo "$file already exists" >&2; exit 1; }
+    if grep -qE "^    $name = \"" modules/roles.nix; then echo "'$name' is already a role; pick another name" >&2; exit 1; fi
     cat > "$file" <<EOF
     # $full. Import \`$name\` on a host to give them an account there.
-    { config, ... }:
+    { lib, config, ... }:
     let
-      top = config;
+      name = "$name";
     in
     {
-      flake.modules.nixos.$name = {
-        my.users.$name = {
+      options.nixos.modules.\${name} = lib.mkOption {
+        type = lib.types.deferredModule;
+        description = "$full: account and own setup.";
+      };
+      options.homeManager.modules.\${name} = lib.mkOption {
+        type = lib.types.deferredModule;
+        description = "$full's Home Manager config.";
+      };
+
+      config.nixos.modules.\${name} = {
+        my.users.\${name} = {
           fullName = "$full";
           # admin = true; # can sudo and change the system
           # sshKeys = [ "ssh-ed25519 AAAA..." ];
         };
-        home-manager.users.$name.imports = [ top.aspects.homeManager.$name ];
+        home-manager.users.\${name}.imports = [ config.homeManager.modules.\${name} ];
       };
 
       # Only for $full, on every host they're on.
-      flake.modules.homeManager.$name =
+      config.homeManager.modules.\${name} =
         { pkgs, ... }:
         {
           # home.packages = with pkgs; [ ];
         };
     }
     EOF
-    just _created "$file" "add \`$name\` to a host's imports, under '# who uses it'"
+    just _created "$file" "add \`$name\` to a host's imports"
 
-# New feature: just new-feature dev rust   (then add `rust` to a role or host)
+# New file in a role: just new-feature dev rust   (core, or a role in modules/roles.nix)
 [group('create')]
-new-feature area name:
+new-feature role name:
     #!/usr/bin/env bash
     set -euo pipefail
-    area={{ quote(area) }}; name={{ quote(name) }}
-    [[ "$area" =~ ^[a-z][a-z0-9-]*$ && "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "use lowercase names: just new-feature <area> <name>" >&2; exit 1; }
-    file="modules/features/$area/$name.nix"
-    just _check-new "$name" "$file"
-    mkdir -p "modules/features/$area"
+    role={{ quote(role) }}; name={{ quote(name) }}
+    [[ "$role" =~ ^[a-z][a-z0-9-]*$ && "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "use lowercase names: just new-feature <role> <name>" >&2; exit 1; }
+    grep -qE "^    $role = \"" modules/roles.nix || { echo "no role '$role': add it to modules/roles.nix first" >&2; exit 1; }
+    if [[ "$role" == core ]]; then dir=modules/core; else dir="modules/$role"; fi
+    file="$dir/$name.nix"
+    [[ ! -e "$file" ]] || { echo "$file already exists" >&2; exit 1; }
+    mkdir -p "$dir"
     cat > "$file" <<EOF
     # $name: TODO one line on what this is.
-    { config, ... }:
-    let
-      top = config;
-    in
     {
       # System side: packages for everyone, services, firewall, groups (my.userGroups).
-      flake.modules.nixos.$name =
+      nixos.modules.$role =
         { pkgs, ... }:
         {
           environment.systemPackages = with pkgs; [
           ];
-          # Brings the Home Manager side along. Delete this line and the block
-          # below if the feature has no per-user config.
-          home-manager.sharedModules = [ top.aspects.homeManager.$name ];
         };
 
-      # User side, for every user on the host: programs.<app> config, dotfiles.
-      flake.modules.homeManager.$name =
+      # User side, for every user on a host with this role: programs.<app>, dotfiles.
+      # Delete if not needed.
+      homeManager.modules.$role =
         { pkgs, ... }:
         {
           # programs.<app>.enable = true;
         };
     }
     EOF
-    just _created "$file" "add \`$name\` to a role in modules/roles/ (or a host's imports)"
+    just _created "$file" "hosts with \`$role\` get it; nothing else to wire up"
 
 # New host: just new-host laptop2   (then fill in hardware + disk)
 [group('create')]
@@ -179,17 +180,12 @@ new-host name:
     # $name: TODO what machine this is.
     { config, ... }:
     {
-      configurations.nixos.$name.module = {
+      nixos.configurations.$name.module = {
         imports =
-          with config.aspects.nixos;
+          with config.nixos.modules;
           [
-            # what kind of machine (+ laptop, framework, ...)
-            core
-            disk
-            # who uses it
-            jsm
-            # what it's for
-            workstation
+            jsm # who uses it
+            productivity # what it is and what it's for (roles: modules/roles.nix)
           ]
           ++ [ ./_hardware.nix ];
 
@@ -208,15 +204,6 @@ new-host name:
     git add --intent-to-add "$dir/default.nix" "$dir/_hardware.nix"
     echo "created $dir/default.nix and $dir/_hardware.nix"
     echo "next: fill in _hardware.nix and my.disk.device, adjust imports, then: just diff $name"
-
-# (helper) refuse to overwrite a file or reuse an aspect name
-_check-new name file:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [[ ! -e {{ quote(file) }} ]] || { echo {{ quote(file) }} already exists >&2; exit 1; }
-    if grep -rqE 'flake\.modules\.(nixos|homeManager)\.{{ name }}([ .=]|$)' modules; then
-      echo "'{{ name }}' is already an aspect (a feature, role or user); pick another name" >&2; exit 1
-    fi
 
 # (helper) stage a new file so the flake can see it, and say what's next
 _created file next:
@@ -334,7 +321,7 @@ enroll-tpm pin="":
     #!/usr/bin/env bash
     set -euo pipefail
     if ! bootctl status 2>/dev/null | grep -q 'Secure Boot: enabled'; then
-      echo "Turn on Secure Boot first (features/system/secure-boot.nix): the TPM" >&2
+      echo "Turn on Secure Boot first (modules/secure-boot.nix): the TPM" >&2
       echo "binding relies on it to refuse unlocking for untrusted boots." >&2
       exit 1
     fi

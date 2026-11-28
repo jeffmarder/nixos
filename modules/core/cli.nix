@@ -1,10 +1,6 @@
 # Command-line basics every machine gets.
-{ config, ... }:
-let
-  top = config;
-in
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { pkgs, ... }:
     {
       environment.systemPackages = with pkgs; [
@@ -25,10 +21,9 @@ in
         bc
         dos2unix
       ];
-      home-manager.sharedModules = [ top.aspects.homeManager.cli ];
     };
 
-  flake.modules.homeManager.cli =
+  homeManager.modules.core =
     { pkgs, ... }:
     {
       home.packages = with pkgs; [

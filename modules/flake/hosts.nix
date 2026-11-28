@@ -1,7 +1,8 @@
-# Turns `configurations.nixos.<host>.module` into `nixosConfigurations.<host>`.
+# Turns `nixos.configurations.<host>` into `nixosConfigurations.<host>`.
 #
 # Host files (modules/hosts/*) only declare a module and pick a channel. This
-# file does the `nixosSystem` call, so adding a host is just adding a directory.
+# file does the `nixosSystem` call and adds `core` to every host, so adding a
+# host is just adding a directory.
 {
   lib,
   config,
@@ -22,8 +23,8 @@ let
   };
 in
 {
-  options.configurations.nixos = lib.mkOption {
-    description = "NixOS hosts. Each value is a module composed from features, roles and traits.";
+  options.nixos.configurations = lib.mkOption {
+    description = "NixOS hosts: the roles and users each one imports, plus its own settings.";
     default = { };
     type = lib.types.lazyAttrsOf (
       lib.types.submodule {
@@ -53,6 +54,7 @@ in
         # Inert until a host enables it (the `theme` feature). It's added here,
         # not in that feature, because it has to match the host's channel.
         ch.stylix.nixosModules.stylix
+        config.nixos.modules.core
         host.module
         {
           options.my.channel = lib.mkOption {
@@ -67,5 +69,5 @@ in
         }
       ];
     }
-  ) config.configurations.nixos;
+  ) config.nixos.configurations;
 }

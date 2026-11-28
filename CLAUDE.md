@@ -6,22 +6,28 @@ install flow. This file is how to *work* in the repo.
 
 ## Structure rules
 
-- Dendritic flake-parts: every `.nix` file under `modules/` is a flake-parts
-  module, loaded automatically by import-tree. Files/dirs starting with `_`
-  are skipped (plain NixOS modules or packages, e.g. `_hardware.nix`,
-  `_brother-ql1100.nix`), referenced by path.
-- A file defines aspects: `flake.modules.nixos.<name>` and/or
-  `flake.modules.homeManager.<name>`. Several files may add to one aspect
-  (`core`, `jsm`).
-- Import aspects only via `config.aspects.<class>.<name>` (de-duplicated and
-  recorded in `my.aspects`), never `config.flake.modules...` directly.
-- A NixOS aspect brings its Home Manager half with
-  `home-manager.sharedModules = [ top.aspects.homeManager.<name> ]`
-  (applies to every user on the host). Person-specific config lives in
-  `modules/users/<name>/` and attaches via `home-manager.users.<name>`.
-- Layers: host (`modules/hosts/<h>/default.nix`) = traits + users + roles +
-  host settings. Roles only import features. Importing is enabling: no
-  `enable` flags for roles/features.
+Follows [the dendritic pattern](https://github.com/mightyiam/dendritic)
+closely; veer off only with a reason you can state.
+
+- Every `.nix` file under `modules/` is a flake-parts module, loaded
+  automatically by import-tree. Skipped: files/dirs starting with `_` (plain
+  NixOS modules such as `_hardware.nix`) and `*.pkg.nix` (callPackage
+  packages), both referenced by path.
+- Three words: host, role, user. A host (`modules/hosts/<h>/default.nix`)
+  imports roles and users from `config.nixos.modules` and adds its own
+  settings. Roles are declared, with a description, in `modules/roles.nix`;
+  their files are in `modules/<role>` (`core`: `modules/core/`, added to
+  every host by `modules/flake/hosts.nix`). Users declare their own
+  `nixos.modules.<name>`/`homeManager.modules.<name>` in `modules/users/<name>`.
+- Files add to a role (`nixos.modules.<role>`, `homeManager.modules.<role>`);
+  don't create a named module per app (the pattern's "name proliferation"
+  anti-pattern). A role's Home Manager side reaches every user on the host
+  automatically; nothing calls `home-manager.sharedModules` by hand. A module
+  only one feature needs stays a local `let` value in that file (e.g. Argus's
+  Home Manager side).
+- What's Jeff's (his apps, Plasma, Syncthing, NetBird, Argus, ...) lives in
+  `modules/users/jsm/` and goes wherever `jsm` does.
+- Importing is enabling: no `enable` flags for roles or features.
 - Options (`my.*`) only for real per-host knobs. Values a host may override
   get `lib.mkDefault`.
 - No `specialArgs`: use `inputs`/`config` from the outer flake-parts scope
@@ -55,7 +61,7 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   (e.g. `boot.initrd.verbose`, `services.journald.extraConfig` removed;
   `programs.ssh.matchBlocks` -> `programs.ssh.settings`).
 - Hosts differ in channel (`configurations.nixos.<host>.channel`): an option
-  or package must exist in both stable and unstable if a shared aspect uses
+  or package must exist in both stable and unstable if a shared role uses
   it. `nix flake check` evaluates every host, so it catches this.
 - Build anything new and small (packages, scripts, generated files) and
   inspect the output, not just evaluate. `writeShellApplication` runs
@@ -75,8 +81,8 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   re-run `nix flake check`, then push.
 - Repo: `~/nixos` (`my.flakePath`), private on GitHub (`jeffmarder/nixos`).
 - Terminal: kitty only. Shell: zsh + starship (`core/_starship.toml`; its
-  gruvbox palette is the fallback for hosts without the theme).
-- Colors: Dracula via Stylix (`features/desktop/theme.nix`), opt-in targets
+  gruvbox palette is the fallback if Stylix is off).
+- Colors: Dracula via Stylix (`modules/core/desktop/theme.nix`), opt-in targets
   only (`autoEnable = false`); Plasma/SDDM/GTK/Qt keep the plasma.nix look.
   The prompt's `color_*` names are mapped there: add new ones in both files.
 - Plasma settings: Jeff's live in `modules/users/jsm/plasma.nix` via
@@ -133,7 +139,7 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
 
 ## Argus (automatic check-ups)
 
-`features/ai/argus.nix` (the `personal` role): a daily read-only check-up (and
+`modules/users/jsm/argus.nix` (part of `jsm`): a daily read-only check-up (and
 one after a boot that applied an update) by `my.argus.harness` = claude |
 codex | opencode, prompt `_argus-check.md`, reports in
 `~/.local/state/argus/reports`. It notifies only when something needs
@@ -159,7 +165,7 @@ read-only commands in both.
   (`security.polkit.enablePkexecWrapper`, on in the plasma feature). Programs
   started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them
   with a real PATH and call `/run/wrappers/bin/pkexec` by path (see the
-  btrfs-assistant override in `features/desktop/plasma.nix`).
+  btrfs-assistant override in `modules/core/desktop/plasma.nix`).
 - Home Manager's git config is read-only, so `gh auth setup-git` can't write
   to it: GitHub HTTPS auth goes through `programs.gh.gitCredentialHelper`.
 - Unfree packages (Open WebUI, JetBrains IDEs, the QL-1100 driver) have no

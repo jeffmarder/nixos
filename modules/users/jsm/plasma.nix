@@ -9,7 +9,7 @@
 # in ~/.config before/after, or dump them all as Nix:
 #   nix run github:nix-community/plasma-manager -- rc2nix
 {
-  flake.modules.homeManager.jsm.programs.plasma = {
+  homeManager.modules.jsm.programs.plasma = {
     enable = true;
 
     workspace = {

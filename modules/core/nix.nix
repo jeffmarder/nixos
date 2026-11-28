@@ -4,7 +4,7 @@ let
   inherit (config) my;
 in
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { lib, ... }:
     {
       nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";

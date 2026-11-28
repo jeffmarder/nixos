@@ -3,7 +3,7 @@ let
   inherit (config) my;
 in
 {
-  flake.modules.nixos.core = {
+  nixos.modules.core = {
     time.timeZone = my.timeZone;
     i18n.defaultLocale = my.locale;
     console.keyMap = "us";

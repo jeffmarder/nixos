@@ -1,8 +1,7 @@
-# Flake-level plumbing: supported systems, `flake.modules.*`, formatter, dev shell.
+# Flake-level plumbing: supported systems, formatter, dev shell.
 { inputs, ... }:
 {
   imports = [
-    inputs.flake-parts.flakeModules.modules
     inputs.treefmt-nix.flakeModule
   ];
 

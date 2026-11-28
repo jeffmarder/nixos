@@ -23,10 +23,10 @@ tracked by git (`git add secrets/common.yaml`).
 ```yaml
 controld-dns: 76.76.2.22#<resolver-id>.dns.controld.com   # from the old ~/.zshrc
 wifi:
-  home: <wifi password>        # one key per network in features/network/wifi.nix
+  home: <wifi password>        # one key per network in modules/users/jsm/wifi.nix
 ```
 
-Add matching entries to `my.wifi.networks` in `modules/features/network/wifi.nix`
+Add matching entries to `my.wifi.networks` in `modules/users/jsm/wifi.nix`
 (short name = key under `wifi:`).
 
 ## Adding a host

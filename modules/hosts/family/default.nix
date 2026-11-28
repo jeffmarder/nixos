@@ -6,28 +6,19 @@
 # TODO before install: hardware (run `fastfetch` there), disk device, real users.
 { config, ... }:
 {
-  configurations.nixos.family.channel = "stable"; # fixes only between releases: fewest surprises
-  configurations.nixos.family.module = {
+  nixos.configurations.family.channel = "stable"; # fixes only between releases: fewest surprises
+  nixos.configurations.family.module = {
     imports =
-      with config.aspects.nixos;
+      with config.nixos.modules;
       [
-        # what kind of machine
-        core
-        disk
-        # who uses it (add people: copy modules/users/guest.nix)
-        jsm
+        jsm # who uses it: me (admin), plus the family (add people: just new-user)
         guest
-        # what it's for
-        workstation
-        office # just the office apps, not the whole productivity role
+        productivity # what it's for
         gaming
       ]
       ++ [ ./_hardware.nix ];
 
     # ---- host-specific settings ----------------------------------------
     my.disk.device = "/dev/nvme0n1"; # TODO: real device (by-id)
-
-    # Per-person, per-host tweaks go here too, e.g. don't run my syncthing here:
-    home-manager.users.jsm.services.syncthing.enable = false;
   };
 }

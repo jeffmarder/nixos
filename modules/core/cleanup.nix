@@ -1,5 +1,5 @@
 # Automatic housekeeping, so disks don't fill with leftovers. All of it, in one
-# place (plus podman images in features/dev/containers.nix).
+# place (plus podman images in modules/dev/containers.nix).
 #
 #   what                          how                                 when
 #   old generations + Nix store   nh clean (keep >= 10, or 14 days)   weekly
@@ -11,7 +11,7 @@
 #   /tmp                          emptied                             every boot
 #   ~/.cache                      files untouched for 30 days         daily
 {
-  flake.modules.nixos.core = {
+  nixos.modules.core = {
     # Deletes old system/user generations (keeping at least the last 10, and
     # anything newer than 14 days for rollback), then garbage-collects the store.
     programs.nh.clean = {

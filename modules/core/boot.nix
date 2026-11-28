@@ -1,6 +1,6 @@
-# Bootloader, kernel, initrd. Secure Boot is a separate feature (features/system/secure-boot.nix).
+# Bootloader, kernel, initrd. Secure Boot is a separate feature (modules/secure-boot.nix).
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { lib, pkgs, ... }:
     {
       boot = {

@@ -32,7 +32,7 @@ $time\
 $line_break$character"""
 
 # Hosts with the `theme` feature replace this palette with Dracula from Stylix
-# (features/desktop/theme.nix), so a new color_* name must be added there too.
+# (modules/core/desktop/theme.nix), so a new color_* name must be added there too.
 # color_fg0: text on the dark segments; color_text: on the colored ones.
 palette = 'gruvbox_dark'
 

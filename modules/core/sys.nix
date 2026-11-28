@@ -13,7 +13,7 @@ let
   inherit (config.my) flakePath;
 in
 {
-  flake.modules.nixos.core =
+  nixos.modules.core =
     { pkgs, ... }:
     let
       # gum with a steady (non-blinking) cursor in `gum filter`, which has no

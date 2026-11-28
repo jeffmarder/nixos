@@ -32,7 +32,6 @@
       "Bash(git diff:*)",
       "Bash(git show:*)",
       "Bash(just show:*)",
-      "Bash(just aspects:*)",
       "Bash(just has:*)",
       "Bash(just why:*)",
       "Bash(just compare:*)",

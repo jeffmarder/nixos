@@ -1,27 +1,20 @@
 # fw13: Framework Laptop 13, Ryzen AI 9 HX 370 (Strix Point), daily driver.
 { config, inputs, ... }:
 {
-  configurations.nixos.fw13.channel = "unstable"; # newest everything; stable is the default
-  configurations.nixos.fw13.module = {
+  nixos.configurations.fw13.channel = "unstable"; # newest everything; stable is the default
+  nixos.configurations.fw13.module = {
     imports =
-      with config.aspects.nixos;
+      with config.nixos.modules;
       [
-        # what kind of machine
-        core
-        disk
-        laptop
+        laptop # what it is
         framework
-        # who uses it
-        jsm
-        # what I do on it
-        workstation
-        personal
-        productivity
+        jsm # who uses it
+        productivity # what it's for
         dev
         gaming
         ai
         media
-        # secure-boot   # phase 2, after first boot (see features/system/secure-boot.nix)
+        # secure-boot   # phase 2, after first boot (see modules/secure-boot.nix)
       ]
       ++ [
         inputs.nixos-hardware.nixosModules.framework-amd-ai-300-series
