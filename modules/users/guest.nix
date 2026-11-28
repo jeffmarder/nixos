@@ -19,8 +19,11 @@ in
   };
 
   config.nixos.modules.${name} = {
-    my.users.${name} = {
-      fullName = "Guest";
+    users.users.${name} = {
+      isNormalUser = true;
+      description = "Guest";
+      extraGroups = [ "networkmanager" ];
+      initialPassword = "changeme"; # first boot only; then `passwd`
     };
     home-manager.users.${name}.imports = [ config.homeManager.modules.${name} ];
   };

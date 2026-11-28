@@ -10,10 +10,6 @@
 #   test    activate it until the next reboot (no boot entry)
 #   switch  make it the system now and on every boot
 #   boot    make it the system from the next boot on
-{ config, ... }:
-let
-  inherit (config.my) flakePath;
-in
 {
   nixos.modules.core =
     {
@@ -40,7 +36,7 @@ in
             case "$action" in build | test | switch | boot) ;; *)
               echo "nixos-from-repo: unknown action '$action' (build|test|switch|boot)" >&2; exit 2 ;;
             esac
-            repo="''${NIXOS_FROM_REPO:-${flakePath}}"
+            repo="''${NIXOS_FROM_REPO:-${config.my.flakePath}}"
             host="''${NIXOS_FROM_REPO_HOST:-${config.networking.hostName}}"
 
             # Build as whoever owns the repo (their git, their files).

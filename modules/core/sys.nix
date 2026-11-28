@@ -8,13 +8,9 @@
 # up automatically, under its [group(...)]. Arguments are asked for (hosts are
 # picked from modules/hosts); output of the read-only "look" group is paged;
 # recipes marked [confirm(...)] ask first. Colors match the starship prompt.
-{ config, ... }:
-let
-  inherit (config.my) flakePath;
-in
 {
   nixos.modules.core =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     let
       # gum with a steady (non-blinking) cursor in `gum filter`, which has no
       # option for it; `gum input` gets the same via GUM_INPUT_CURSOR_MODE below.
@@ -43,7 +39,7 @@ in
         ];
         text = ''
           export GUM_INPUT_CURSOR_MODE=static # no blinking cursor in text prompts
-          flake="''${SYS_FLAKE:-${flakePath}}"
+          flake="''${SYS_FLAKE:-${config.my.flakePath}}"
           if [ ! -f "$flake/justfile" ]; then
             echo "sys: no repo at $flake (clone it there first)" >&2
             exit 1

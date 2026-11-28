@@ -20,12 +20,17 @@ in
   };
 
   config.nixos.modules.${name} = {
-    my.users.${name} = {
-      fullName = "Jeff Marder";
-      admin = true;
-      sshKeys = [
+    users.users.${name} = {
+      isNormalUser = true;
+      description = "Jeff Marder";
+      extraGroups = [
+        "wheel" # admin: sudo, and changes to the system
+        "networkmanager"
+      ];
+      openssh.authorizedKeys.keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHZrLDl6fils03RQJFdDSeK3pHJFnkK5fNakODN5kN5m"
       ];
+      initialPassword = "changeme"; # first boot only; then `passwd`
     };
 
     home-manager.users.${name}.imports = [ config.homeManager.modules.${name} ];

@@ -1,12 +1,11 @@
-{ config, ... }:
-let
-  inherit (config) my;
-in
+# Time zone, language, keyboard. A host can override any of these.
 {
-  nixos.modules.core = {
-    time.timeZone = my.timeZone;
-    i18n.defaultLocale = my.locale;
-    console.keyMap = "us";
-    services.xserver.xkb.layout = "us";
-  };
+  nixos.modules.core =
+    { lib, ... }:
+    {
+      time.timeZone = lib.mkDefault "America/New_York";
+      i18n.defaultLocale = lib.mkDefault "en_US.UTF-8";
+      console.keyMap = lib.mkDefault "us";
+      services.xserver.xkb.layout = lib.mkDefault "us";
+    };
 }

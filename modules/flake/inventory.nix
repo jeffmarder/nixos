@@ -47,10 +47,11 @@ let
       nixos = c.system.nixos.label;
       inherit (c.my) channel;
       kernel = c.boot.kernelPackages.kernel.version;
-      users = lib.mapAttrs (name: u: {
-        inherit (u) fullName admin;
-        groups = sorted c.users.users.${name}.extraGroups;
-      }) c.my.users;
+      users = lib.mapAttrs (_: u: {
+        name = u.description;
+        admin = lib.elem "wheel" u.extraGroups;
+        groups = sorted u.extraGroups;
+      }) (lib.filterAttrs (_: u: u.isNormalUser) c.users.users);
       system = {
         services = enabledIn o.services c.services;
         programs = enabledIn o.programs c.programs;

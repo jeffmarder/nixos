@@ -114,10 +114,12 @@ new-user name fullname=name:
       };
 
       config.nixos.modules.\${name} = {
-        my.users.\${name} = {
-          fullName = "$full";
-          # admin = true; # can sudo and change the system
-          # sshKeys = [ "ssh-ed25519 AAAA..." ];
+        users.users.\${name} = {
+          isNormalUser = true;
+          description = "$full";
+          extraGroups = [ "networkmanager" ]; # + "wheel" for an admin
+          # openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA..." ];
+          initialPassword = "changeme"; # first boot only; then change it with passwd
         };
         home-manager.users.\${name}.imports = [ config.homeManager.modules.\${name} ];
       };
@@ -147,7 +149,7 @@ new-feature role name:
     cat > "$file" <<EOF
     # $name: TODO one line on what this is.
     {
-      # System side: packages for everyone, services, firewall, groups (my.userGroups).
+      # System side: packages for everyone, services, firewall, groups.
       nixos.modules.$role =
         { pkgs, ... }:
         {

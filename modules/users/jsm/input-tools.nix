@@ -7,7 +7,7 @@
     { pkgs, ... }:
     {
       programs.ydotool.enable = true; # runs ydotoold; members of `ydotool` can use it
-      my.users.jsm.extraGroups = [ "ydotool" ]; # me only, not everyone on the host
+      users.users.jsm.extraGroups = [ "ydotool" ]; # me only, not everyone on the host
       environment.systemPackages = with pkgs; [
         (callPackage ./vocalinux.pkg.nix { })
         wtype

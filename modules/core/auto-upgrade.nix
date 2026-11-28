@@ -12,10 +12,6 @@
 #   just update-status    when it last ran, restart pending?, next run
 #   /var/lib/auto-upgrade/changes.txt, warnings.txt: what the last update
 #   changed and what its build warned about
-{ config, ... }:
-let
-  inherit (config.my) flakePath;
-in
 {
   nixos.modules.core =
     {
@@ -51,7 +47,7 @@ in
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           unitConfig = {
-            ConditionPathExists = "${flakePath}/flake.nix";
+            ConditionPathExists = "${config.my.flakePath}/flake.nix";
           }
           // lib.optionalAttrs (!cfg.onBattery) { ConditionACPower = true; };
           path = [
@@ -72,7 +68,7 @@ in
             IOSchedulingClass = "idle";
           };
           script = ''
-            cd ${flakePath}
+            cd ${config.my.flakePath}
 
             # Update flake.lock as the repo's owner, so the file stays theirs.
             owner=$(stat -c %U .)

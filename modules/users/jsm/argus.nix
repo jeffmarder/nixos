@@ -23,18 +23,17 @@
 # the journal and undoable from the boot menu. `just try|switch` use it too.
 #
 # Part of `jsm` (any host I'm on). Per user:
-# `my.argus.users` (default: the host's admins). Check-up agent:
+# `my.argus.users` (default: jsm). Check-up agent:
 # `my.argus.harness` = "claude" (default), "codex" or "opencode"; optional
 # `my.argus.model`. Uses that tool's own login.
-{ config, inputs, ... }:
+{ inputs, ... }:
 let
-  inherit (config.my) flakePath;
-
   # Home Manager side, for `my.argus.users` only (see the NixOS side below).
   argusHome =
     {
       config,
       lib,
+      osConfig,
       pkgs,
       ...
     }:
@@ -162,7 +161,7 @@ let
           harness="''${ARGUS_HARNESS:-${cfg.harness}}"
           bin="''${ARGUS_BIN:-${harnesses.${cfg.harness}}}"
           model="''${ARGUS_MODEL:-${toString cfg.model}}"
-          repo="''${ARGUS_REPO:-${flakePath}}"
+          repo="''${ARGUS_REPO:-${osConfig.my.flakePath}}"
           state="''${XDG_STATE_HOME:-$HOME/.local/state}/argus"
           mkdir -p "$state/reports"
           ${shellArray "claude_check_allow" claudeCheckAllow}
@@ -330,7 +329,7 @@ in
         # restarted them (their unit text changes with every nixpkgs update),
         # it would kill itself halfway through.
         restartIfChanged = false;
-        unitConfig.ConditionPathExists = "${flakePath}/flake.nix";
+        unitConfig.ConditionPathExists = "${config.my.flakePath}/flake.nix";
         path = [
           pkgs.coreutils
           config.nix.package
@@ -347,8 +346,7 @@ in
       options.my.argus = {
         users = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = lib.attrNames (lib.filterAttrs (_: u: u.admin) config.my.users);
-          defaultText = "the host's admin users";
+          default = [ "jsm" ];
           description = "Users who get check-ups (and the passwordless try/apply) on this host.";
         };
         harness = lib.mkOption {
@@ -370,7 +368,7 @@ in
 
       config = {
         assertions = map (u: {
-          assertion = config.my.users ? ${u};
+          assertion = config.users.users ? ${u};
           message = "my.argus.users: no user `${u}` on this host.";
         }) cfg.users;
 

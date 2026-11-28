@@ -102,8 +102,8 @@ role sets (roles use `lib.mkDefault` for values meant to be overridden).
 ## Users
 
 A user is a folder (or one file) under `modules/users/`. It declares
-`nixos.modules.<name>` (the account, `my.users.<name>`: full name, admin or
-not, SSH keys, plus anything system-side that's theirs) and
+`nixos.modules.<name>` (the account as plain NixOS `users.users.<name>`, in
+`wheel` if they're an admin, plus anything system-side that's theirs) and
 `homeManager.modules.<name>` (their own Home Manager config, for them only).
 Add a person to a host by listing them in its imports.
 

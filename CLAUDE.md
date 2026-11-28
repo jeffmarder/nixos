@@ -28,8 +28,10 @@ closely; veer off only with a reason you can state.
 - What's Jeff's (his apps, Plasma, Syncthing, NetBird, Argus, ...) lives in
   `modules/users/jsm/` and goes wherever `jsm` does.
 - Importing is enabling: no `enable` flags for roles or features.
-- Options (`my.*`) only for real per-host knobs. Values a host may override
-  get `lib.mkDefault`.
+- Options (`my.*`) are NixOS options, only for real per-host knobs; there is
+  no repo-level `my`. Values a host may override get `lib.mkDefault`.
+- Accounts are plain NixOS (`users.users.<name>` in the person's file; admin =
+  `wheel`), no wrapper. Core only sets what every account shares.
 - No `specialArgs`: use `inputs`/`config` from the outer flake-parts scope
   (alias it `top` when the inner module also takes `config`).
 - Apps that rewrite their own config: `my.mutableConfig.<dir> = "config/<dir>"`

@@ -1,7 +1,12 @@
 # Containers: rootless podman, with a `docker` CLI alias for tools that expect it.
 {
   nixos.modules.dev =
-    { pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       virtualisation.podman = {
         enable = true;
@@ -9,7 +14,10 @@
         defaultNetwork.settings.dns_enabled = true;
       };
       environment.systemPackages = [ pkgs.podman-compose ];
-      my.userGroups = [ "podman" ];
+      # Every account on the host (podman socket access).
+      users.groups.podman.members = lib.attrNames (
+        lib.filterAttrs (_: u: u.isNormalUser) config.users.users
+      );
 
       # Rootless podman keeps images per user, which podman's own autoPrune
       # (root only) never sees. Weekly, each user drops dangling images (old

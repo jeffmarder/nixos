@@ -8,13 +8,14 @@
 #
 # Use real Home Manager modules (immutable, read-only in the store) for apps
 # that only read their config: shell, git, terminals, helix, ...
-{ config, ... }:
-let
-  inherit (config.my) flakePath;
-in
 {
   homeManager.modules.core =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      osConfig,
+      ...
+    }:
     {
       options.my.mutableConfig = lib.mkOption {
         description = "~/.config/<name> -> symlink to <repo>/<path>, writable by the app.";
@@ -23,7 +24,7 @@ in
       };
 
       config.xdg.configFile = lib.mapAttrs (_: path: {
-        source = config.lib.file.mkOutOfStoreSymlink "${flakePath}/${path}";
+        source = config.lib.file.mkOutOfStoreSymlink "${osConfig.my.flakePath}/${path}";
       }) config.my.mutableConfig;
     };
 }
