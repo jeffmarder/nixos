@@ -16,10 +16,21 @@ in
   flake.modules.nixos.core =
     { pkgs, ... }:
     let
+      # gum with a steady (non-blinking) cursor in `gum filter`, which has no
+      # option for it; `gum input` gets the same via GUM_INPUT_CURSOR_MODE below.
+      # Used only by `sys`; the system's gum is untouched.
+      gum = pkgs.gum.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace filter/command.go --replace-fail \
+            'styles.Blurred.Placeholder = o.PlaceholderStyle.ToLipgloss()' \
+            'styles.Blurred.Placeholder = o.PlaceholderStyle.ToLipgloss(); styles.Cursor.Blink = false'
+        '';
+      });
+
       sys = pkgs.writeShellApplication {
         name = "sys";
         runtimeInputs = with pkgs; [
-          gum
+          gum # the patched one above
           jq
           just
           git
@@ -31,6 +42,7 @@ in
           util-linux # `column`, used by some recipes
         ];
         text = ''
+          export GUM_INPUT_CURSOR_MODE=static # no blinking cursor in text prompts
           flake="''${SYS_FLAKE:-${flakePath}}"
           if [ ! -f "$flake/justfile" ]; then
             echo "sys: no repo at $flake (clone it there first)" >&2
