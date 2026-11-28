@@ -10,7 +10,6 @@
     browsers
     flatpak
     appimage
-    ghostty
     kitty
     playback
   ];

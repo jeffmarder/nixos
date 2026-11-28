@@ -49,7 +49,7 @@ modules/
   flake/                  plumbing: hosts -> nixosConfigurations, aspects view, inventory
   meta/me.nix             facts used everywhere: repo path, timezone, locale
   core/                   every host: nix, boot, users, network, ssh, secrets, shell, cli, HM
-  features/<area>/        one concern per file (plasma, ghostty, steam, framework, disk...)
+  features/<area>/        one concern per file (plasma, kitty, steam, framework, disk...)
   users/                  people: jsm/ (admin; default.nix + plasma.nix), guest.nix (template)
   roles/                  workstation, personal, productivity, dev, gaming, ai, media
   traits/                 laptop, vm-guest
@@ -70,10 +70,10 @@ defines, not where it lives.
 A feature file defines named **aspects** for one or more module classes:
 
 ```nix
-# modules/features/terminals/ghostty.nix
+# modules/features/terminals/kitty.nix
 { config, ... }: {
-  flake.modules.nixos.ghostty.home-manager.sharedModules = [ config.aspects.homeManager.ghostty ];
-  flake.modules.homeManager.ghostty.programs.ghostty = { enable = true; settings = { ... }; };
+  flake.modules.nixos.kitty.home-manager.sharedModules = [ config.aspects.homeManager.kitty ];
+  flake.modules.homeManager.kitty.programs.kitty = { enable = true; settings = { ... }; };
 }
 ```
 
@@ -110,7 +110,7 @@ the name, import `<name>` on the hosts they use.
 ## Immutable vs. mutable config
 
 - **Immutable** (Home Manager module, read-only in the Nix store): apps that only
-  read config. zsh, starship, git, ssh, ghostty, kitty, helix, mpv, direnv.
+  read config. zsh, starship, git, ssh, kitty, helix, mpv, direnv.
 - **Managed but writable**: KDE via plasma-manager, per person. Declared keys
   are reapplied on every switch; anything else you change in System Settings
   sticks. The panel layout is the exception: it's rebuilt from the
