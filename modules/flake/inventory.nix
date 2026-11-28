@@ -45,6 +45,7 @@ let
     {
       host = c.networking.hostName;
       nixos = c.system.nixos.label;
+      inherit (c.my) channel;
       kernel = c.boot.kernelPackages.kernel.version;
       aspects = sorted c.my.aspects;
       users = lib.mapAttrs (name: u: {

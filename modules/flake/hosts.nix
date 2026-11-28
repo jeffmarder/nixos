@@ -1,13 +1,25 @@
 # Turns `configurations.nixos.<host>.module` into `nixosConfigurations.<host>`.
 #
-# Host files (modules/hosts/*) only declare a module. This file does the
-# `nixosSystem` call, so adding a host is just adding a directory.
+# Host files (modules/hosts/*) only declare a module and pick a channel. This
+# file does the `nixosSystem` call, so adding a host is just adding a directory.
 {
   lib,
   config,
   inputs,
   ...
 }:
+let
+  # Each channel is a matching nixpkgs + Home Manager pair (see flake.nix).
+  channels = {
+    stable = {
+      nixpkgs = inputs.nixpkgs-stable;
+      home-manager = inputs.home-manager-stable;
+    };
+    unstable = {
+      inherit (inputs) nixpkgs home-manager;
+    };
+  };
+in
 {
   options.configurations.nixos = lib.mkOption {
     description = "NixOS hosts. Each value is a module composed from features, roles and traits.";
@@ -15,16 +27,40 @@
     type = lib.types.lazyAttrsOf (
       lib.types.submodule {
         options.module = lib.mkOption { type = lib.types.deferredModule; };
+        options.channel = lib.mkOption {
+          type = lib.types.enum (lib.attrNames channels);
+          default = "stable";
+          description = ''
+            Which nixpkgs this host runs. stable: the current NixOS release,
+            security and bug fixes only, settings change twice a year.
+            unstable: rolling, newest versions, updates more often break the
+            build (the old system keeps running).
+          '';
+        };
       }
     );
   };
 
   config.flake.nixosConfigurations = lib.mapAttrs (
     name: host:
-    inputs.nixpkgs.lib.nixosSystem {
+    let
+      ch = channels.${host.channel};
+    in
+    ch.nixpkgs.lib.nixosSystem {
       modules = [
+        ch.home-manager.nixosModules.home-manager
         host.module
-        { networking.hostName = lib.mkDefault name; }
+        {
+          options.my.channel = lib.mkOption {
+            type = lib.types.str;
+            readOnly = true;
+            description = "The channel this host was built from (set in its host file).";
+          };
+          config = {
+            my.channel = host.channel;
+            networking.hostName = lib.mkDefault name;
+          };
+        }
       ];
     }
   ) config.configurations.nixos;

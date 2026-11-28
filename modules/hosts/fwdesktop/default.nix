@@ -8,6 +8,7 @@
 #   - display scaling is per-machine KDE state; set it in System Settings
 { config, inputs, ... }:
 {
+  configurations.nixos.fwdesktop.channel = "unstable"; # newest everything; stable is the default
   configurations.nixos.fwdesktop.module = {
     imports =
       with config.aspects.nixos;

@@ -5,6 +5,7 @@
 #   rehearse the real thing: disko, nixos-install, secrets, secure boot.
 { config, ... }:
 {
+  configurations.nixos.vm.channel = "unstable"; # newest everything; stable is the default
   configurations.nixos.vm.module = {
     imports = with config.aspects.nixos; [
       # what kind of machine

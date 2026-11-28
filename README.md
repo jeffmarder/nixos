@@ -46,7 +46,7 @@ so they can't go stale the way notes or a mental model do.
 ```
 flake.nix                 inputs only; outputs = every file under ./modules
 modules/
-  flake/                  plumbing: hosts -> nixosConfigurations, aspects view, inventory
+  flake/                  plumbing: hosts -> nixosConfigurations (per-host channel), aspects view, inventory
   meta/me.nix             facts used everywhere: repo path, timezone, locale
   core/                   every host: nix, boot, users, network, ssh, secrets, shell, cli, HM
   features/<area>/        one concern per file (plasma, kitty, steam, framework, disk...)
@@ -142,6 +142,26 @@ just vm fw13         # boot any host's config in a throwaway VM
 
 Rolling back: pick an older generation in the boot menu, or
 `sudo nixos-rebuild switch --rollback`.
+
+### Stable or unstable (per host)
+
+Each host picks a channel in its host file:
+`configurations.nixos.<host>.channel = "stable" | "unstable"` (default
+stable). `fw13`, `fwdesktop` and `vm` run unstable; `family` runs stable.
+
+- **unstable**: rolling, close to Arch (usually days to a couple of weeks
+  behind, since packages must build and pass NixOS's tests first). Updates
+  more often fail to build after upstream renames something; the old system
+  keeps running until the config is fixed.
+- **stable** (currently `nixos-26.11`): only security and bug fixes between
+  releases. New versions and setting changes arrive twice a year (May and
+  November), when the stable URLs in `flake.nix` are bumped by hand. That
+  bump is the one manual step; the old release stops getting fixes about a
+  month after the new one is out.
+
+Each channel brings its own Home Manager (`home-manager` /
+`home-manager-stable`). The other inputs follow unstable; they only supply
+modules and a few tools. `nix eval .#inventory.<host>` shows `channel`.
 
 ### Automatic updates
 
@@ -400,6 +420,8 @@ Same flow, booted from a USB stick, with these differences:
 
 ## Open TODOs
 
+- [ ] `home-manager-stable`: switch to `release-26.11` once Home Manager branches it (still on master, 2026-11-28); do it before master moves to 27.05
+- [ ] Stable channel: bump `nixpkgs-stable` / `home-manager-stable` to 27.05 when it's released (~May 2027; 26.11 support ends ~June 2027)
 - [ ] `my.disk.device`: switch to `/dev/disk/by-id/...` paths on real hardware
 - [ ] Secrets: create age key + `secrets/common.yaml` (ControlD resolver, Wi-Fi passwords), move user password into sops
 - [ ] Wi-Fi: list networks in `features/network/wifi.nix`

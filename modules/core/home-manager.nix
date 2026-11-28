@@ -3,14 +3,15 @@
 # Every NixOS aspect can carry a Home Manager aspect of the same name. Roles
 # pull them in with `home-manager.sharedModules`, so a host never has to wire
 # the two halves together by hand.
+#
+# The Home Manager NixOS module itself is added in modules/flake/hosts.nix,
+# matching the host's channel (master for unstable, the release for stable).
 { inputs, config, ... }:
 let
   top = config;
 in
 {
   flake.modules.nixos.core = {
-    imports = [ inputs.home-manager.nixosModules.home-manager ];
-
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;

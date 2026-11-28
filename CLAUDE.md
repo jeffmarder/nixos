@@ -52,6 +52,9 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   (`nix eval .#nixosConfigurations.<h>.options...`). Several changed in 26.11
   (e.g. `boot.initrd.verbose`, `services.journald.extraConfig` removed;
   `programs.ssh.matchBlocks` -> `programs.ssh.settings`).
+- Hosts differ in channel (`configurations.nixos.<host>.channel`): an option
+  or package must exist in both stable and unstable if a shared aspect uses
+  it. `nix flake check` evaluates every host, so it catches this.
 - Build anything new and small (packages, scripts, generated files) and
   inspect the output, not just evaluate. `writeShellApplication` runs
   shellcheck at build time.

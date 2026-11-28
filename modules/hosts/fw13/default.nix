@@ -1,6 +1,7 @@
 # fw13: Framework Laptop 13, Ryzen AI 9 HX 370 (Strix Point), daily driver.
 { config, inputs, ... }:
 {
+  configurations.nixos.fw13.channel = "unstable"; # newest everything; stable is the default
   configurations.nixos.fw13.module = {
     imports =
       with config.aspects.nixos;

@@ -6,6 +6,7 @@
 # TODO before install: hardware (run `fastfetch` there), disk device, real users.
 { config, ... }:
 {
+  configurations.nixos.family.channel = "stable"; # fixes only between releases: fewest surprises
   configurations.nixos.family.module = {
     imports =
       with config.aspects.nixos;
