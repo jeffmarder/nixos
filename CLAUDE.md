@@ -81,6 +81,14 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 - Keep `README.md` current when behavior changes; its TODO list is the
   single list of open work.
 
+## Argus
+
+`features/ai/argus.nix` is the AI sysadmin (role: `_argus-role.md`, check-up:
+`_argus-check.md`). Both harnesses (Claude Code flags, OpenCode agent config)
+are generated from one list of command prefixes: change permissions there,
+never in only one harness. Check-ups stay read-only (no apply/rollback);
+the help desk may run `systemctl start nixos-apply|nixos-rollback`.
+
 ## Lessons learned
 
 - pkexec on NixOS 26.11: the setuid wrapper is opt-in

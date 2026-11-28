@@ -10,6 +10,8 @@
 # Like `just switch`, it builds the files as they are, uncommitted edits included.
 #
 #   just update-status    when it last ran, restart pending?, next run
+#   /var/lib/auto-upgrade/changes.txt, warnings.txt: what the last update
+#   changed and what its build warned about
 { config, ... }:
 let
   inherit (config.my) flakePath;
@@ -57,6 +59,8 @@ in
             pkgs.coreutils
             pkgs.getent
             pkgs.util-linux # setpriv
+            pkgs.gnugrep
+            pkgs.nvd # package changes between generations
             config.nix.package
             config.system.build.nixos-rebuild
           ];
@@ -87,7 +91,17 @@ in
             }
 
             as_owner nix flake update || undo
-            nixos-rebuild boot --flake "${flakePath}#${host}" || undo
+            set -o pipefail
+            nixos-rebuild boot --flake "${flakePath}#${host}" 2>&1 \
+              | tee "$STATE_DIRECTORY/last-build.log" || undo
+
+            # For the record (and the AI sysadmin, if enabled): what changed in
+            # this update, and what the build warned about (renamed/deprecated
+            # options and packages: the NixOS equivalent of Arch news).
+            nvd diff "$(readlink -f /run/current-system)" "$(readlink -f /nix/var/nix/profiles/system)" \
+              > "$STATE_DIRECTORY/changes.txt" 2>&1 || true
+            grep -iE 'warning|deprecat|obsolete|renamed' "$STATE_DIRECTORY/last-build.log" \
+              | sort -u > "$STATE_DIRECTORY/warnings.txt" || true
 
             date --iso-8601=seconds > "$STATE_DIRECTORY/last-success"
           '';

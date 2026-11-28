@@ -184,6 +184,30 @@ just has firefox                 # which hosts/users have it, and what adds it
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
 
+## Argus (AI sysadmin)
+
+"Argus" in the app menu (or `argus`) opens your AI sysadmin: ask for anything
+in plain language ("add Obsidian", "why is the fan loud", "what changed in
+last night's update?"). It works in this repo (`features/ai/argus.nix`,
+instructions in `_argus-role.md`):
+
+- Reads logs, services and the inventory, and edits the repo, without asking.
+- Applies changes itself, passwordless but narrow: `systemctl start
+  nixos-apply` switches to `~/nixos` as it is; `nixos-rollback` goes back.
+  A polkit rule allows exactly those two units for Argus's users when
+  logged in locally. `just switch` / `just rollback` use them too.
+- Asks first for commits, pushes, sudo and anything you didn't ask for.
+- Daily check-up (and after a boot that applied an update): headless,
+  read-only, report in `~/.local/state/argus/reports`, a notification only
+  when something needs attention ("Talk to Argus" opens it with the report).
+  It also reads what each automatic update changed and warned about
+  (`/var/lib/auto-upgrade/changes.txt`, `warnings.txt`).
+- `argus check --force`, `argus last`, `argus review [report]`.
+
+Enabled per host by the `personal` role, for the host's admins
+(`my.argus.users`). `my.argus.harness = "claude"` (default) or `"opencode"`,
+`my.argus.model` to pick a model. Sign in once per machine (run `argus`).
+
 ## Dev projects
 
 Each project carries its own `flake.nix` with the tools it needs (a dev

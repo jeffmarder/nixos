@@ -222,12 +222,33 @@ diff h=host:
 # Build and activate this machine (now and on next boot)
 [group('change')]
 switch:
-    nh os switch .
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if systemctl cat nixos-apply.service >/dev/null 2>&1; then
+      # Passwordless (Argus hosts): show what changes, then apply via nixos-apply.
+      nh os build .
+      echo "Applying..."
+      if systemctl start nixos-apply; then echo "Applied."; else
+        journalctl -u nixos-apply -n 40 --no-pager; exit 1; fi
+    else
+      nh os switch .
+    fi
 
 # Activate until next reboot only, for trying something risky
 [group('change')]
 test:
     nh os test .
+
+# Go back to the previous generation (passwordless on Argus hosts)
+[group('change')]
+[confirm('Switch back to the previous generation?')]
+rollback:
+    #!/usr/bin/env bash
+    if systemctl cat nixos-rollback.service >/dev/null 2>&1; then
+      systemctl start nixos-rollback && echo "Rolled back."
+    else
+      sudo nixos-rebuild switch --rollback
+    fi
 
 # Update all flake inputs, then show what changed
 [group('change')]
