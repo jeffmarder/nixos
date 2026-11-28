@@ -10,5 +10,23 @@
       };
       environment.systemPackages = [ pkgs.podman-compose ];
       my.userGroups = [ "podman" ];
+
+      # Rootless podman keeps images per user, which podman's own autoPrune
+      # (root only) never sees. Weekly, each user drops dangling images (old
+      # layers left behind by rebuilds/pulls). Tagged images and containers stay.
+      systemd.user.services.podman-image-prune = {
+        description = "Remove dangling podman images";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.podman}/bin/podman image prune --force";
+        };
+      };
+      systemd.user.timers.podman-image-prune = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "weekly";
+          Persistent = true;
+        };
+      };
     };
 }

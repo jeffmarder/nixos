@@ -24,14 +24,10 @@ in
       };
 
       # `nh os switch` = nixos-rebuild + a readable diff of what changed.
-      # It also replaces nix.gc with smarter cleanup that keeps recent generations.
+      # Its cleanup job (old generations, store GC) is set in core/cleanup.nix.
       programs.nh = {
         enable = true;
         flake = my.flakePath;
-        clean = {
-          enable = true;
-          extraArgs = "--keep-since 14d --keep 10";
-        };
       };
 
       # Set at install time and never changed. It is NOT the NixOS version you run.
