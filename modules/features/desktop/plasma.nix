@@ -13,7 +13,26 @@
       #   couldn't find findmnt/btrfs and quit silently. Give it a real PATH.
       # - Started as a normal user (e.g. `btrfs-assistant` in a terminal), hand
       #   off to the launcher, so it asks for the password instead of refusing.
+      # - As root, pkexec drops the session bus, so Qt autolaunched a root
+      #   D-Bus session with portals, kwallet and AT-SPI that outlived the
+      #   app (the root portal then logged "Failed to connect to PipeWire"
+      #   every 5 s). Run it in its own session (setsid) on a private bus,
+      #   and stop whatever is left in that session when it exits:
+      #   xdg-desktop-portal-kde and ksecretd don't quit when the bus goes.
       # Same store path, so the polkit rule still matches. (Worth sending upstream.)
+      # Sourced by the wrapper (so $0/"$@" are the wrapper's), root only.
+      privateSession = pkgs.writeText "btrfs-assistant-private-session" ''
+        if [ -z "''${BTRFS_ASSISTANT_PRIVATE_SESSION:-}" ]; then
+          export BTRFS_ASSISTANT_PRIVATE_SESSION=1
+          ${pkgs.util-linux}/bin/setsid ${pkgs.dbus}/bin/dbus-run-session \
+            --config-file=/etc/dbus-1/session.conf -- "$0" "$@" &
+          sid=$!
+          rc=0
+          wait "$sid" || rc=$?
+          ${pkgs.procps}/bin/pkill -s "$sid" || true
+          exit "$rc"
+        fi
+      '';
       btrfs-assistant = pkgs.btrfs-assistant.overrideAttrs (old: {
         # Call the setuid pkexec by its fixed NixOS path, not whatever `pkexec`
         # comes first on PATH (the store copy can't be setuid: "pkexec must be
@@ -26,6 +45,7 @@
         postFixup = (old.postFixup or "") + ''
           wrapProgram $out/bin/btrfs-assistant \
             --run '[ "$(${pkgs.coreutils}/bin/id -u)" = 0 ] || exec '"$out"'/bin/btrfs-assistant-launcher "$@"' \
+            --run 'source ${privateSession}' \
             --prefix PATH : ${
               lib.makeBinPath [
                 pkgs.coreutils
