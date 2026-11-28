@@ -178,6 +178,35 @@ just has firefox                 # which hosts/users have it, and what adds it
 - **A host**: copy `modules/hosts/vm/`, edit the import list and settings.
   It shows up as `nixosConfigurations.<dirname>` automatically.
 
+## Disk encryption
+
+Every real machine is encrypted (`features/system/disk.nix`): LUKS2 over the
+whole root partition (system, `/home`, `/nix`, logs). Only the small boot
+partition is plain, and there's no disk swap (zram only), so nothing
+unencrypted ever reaches the disk. The `vm` host is the exception
+(`my.disk.encrypt = false`, to keep test installs simple).
+
+How a machine unlocks at boot:
+
+| Method | Day to day | Use on |
+| --- | --- | --- |
+| Passphrase (set during install) | type it at every boot (graphical prompt) | always kept as the fallback |
+| TPM2 + PIN | short PIN; the TPM locks out guessing | fw13 |
+| TPM2 only | no prompt, straight to the login screen | fwdesktop (also makes remote reboots work) |
+| Recovery key | only if TPM unlock breaks | every machine, stored in Bitwarden |
+
+TPM unlock is bound to Secure Boot (PCR 7): firmware updates don't break it,
+but booting anything unsigned falls back to the passphrase. So per machine,
+in this order:
+
+1. Install (disko asks for the passphrase).
+2. Turn on Secure Boot (`features/system/secure-boot.nix`).
+3. `just recovery-key`: it's printed once; put it in Bitwarden.
+4. `just enroll-tpm pin` (laptop) or `just enroll-tpm` (desktop).
+
+`just encryption-status` lists what's enrolled. Re-running `just enroll-tpm`
+replaces the old TPM enrollment.
+
 ## Installing
 
 How it works: boot the NixOS installer but **don't use its installer**. From a
@@ -295,8 +324,10 @@ Same flow, booted from a USB stick, with these differences:
 - Secrets on first boot: pre-create the SSH host key in `/mnt` and rekey
   before `nixos-install` (`secrets/README.md`).
 - Back up the old system first: disko destroys the disk.
-- After first boot: Secure Boot (`features/system/secure-boot.nix`), then
-  TPM2 unlock (`features/system/disk.nix`).
+- After first boot: Secure Boot, a recovery key and TPM unlock, in that order
+  (see Disk encryption above).
+- Restore `~/.ssh` (your keys, incl. the one rsync.net/Vorta uses) before
+  restoring anything else from backup: keep a copy of that key in Bitwarden.
 
 ## Open TODOs
 

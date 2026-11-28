@@ -3,10 +3,13 @@
 # Same layout you have on Arch, minus the LVM layer, plus a separate @nix.
 # Hosts set `my.disk.device` (and `my.disk.encrypt = false` for throwaway VMs).
 #
-# Install:  sudo nix run github:nix-community/disko -- --mode destroy,format,mount --flake .#<host>
-#           sudo nixos-install --flake .#<host>
-# TPM2 unlock after first boot (password stays as fallback):
-#           sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+7 /dev/disk/by-partlabel/disk-main-root
+# Encryption: LUKS2 over the whole root partition (system, /home, /nix, logs);
+# only the boot partition (ESP) is plain. No disk swap (zram only), so nothing
+# unencrypted is ever swapped out. Unlock methods, after installing:
+#   just recovery-key       print a recovery key once; keep it in Bitwarden
+#   just enroll-tpm [pin]   unlock via TPM (bound to Secure Boot, PCR 7), optional PIN
+#   just encryption-status  what's enrolled
+# The passphrase from install always stays as a fallback. See README "Disk encryption".
 { inputs, ... }:
 {
   flake.modules.nixos.disk =

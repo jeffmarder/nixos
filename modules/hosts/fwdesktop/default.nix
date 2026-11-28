@@ -38,7 +38,7 @@
     my.disk.device = "/dev/nvme0n1"; # TODO: use the /dev/disk/by-id/nvme-... path
     my.localLlm = {
       backend = "vulkan";
-      listenOnNetwork = true; # reachable from the laptop (over NetBird)
+      serveOverNetbird = true; # Ollama + Open WebUI reachable from my machines, nowhere else
     };
 
     # Let the iGPU map most of the 128 GB as GTT memory for large models.

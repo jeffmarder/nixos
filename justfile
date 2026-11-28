@@ -243,6 +243,29 @@ vm h="vm":
     nixos-rebuild build-vm --flake .#{{ h }}
     ./result/bin/run-{{ h }}-vm
 
+# ---- disk encryption -------------------------------------------------------
+
+# Which unlock methods this machine's disk has (passphrase, TPM, recovery key)
+encryption-status:
+    sudo systemd-cryptenroll /dev/disk/by-partlabel/disk-main-root
+
+# Unlock via the TPM, tied to Secure Boot. With a PIN: just enroll-tpm pin
+enroll-tpm pin="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! bootctl status 2>/dev/null | grep -q 'Secure Boot: enabled'; then
+      echo "Turn on Secure Boot first (features/system/secure-boot.nix): the TPM" >&2
+      echo "binding relies on it to refuse unlocking for untrusted boots." >&2
+      exit 1
+    fi
+    args=(--wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7)
+    [ {{ quote(pin) }} = pin ] && args+=(--tpm2-with-pin=yes)
+    sudo systemd-cryptenroll "${args[@]}" /dev/disk/by-partlabel/disk-main-root
+
+# Create a recovery key. It's printed once: store it in Bitwarden.
+recovery-key:
+    sudo systemd-cryptenroll --recovery-key /dev/disk/by-partlabel/disk-main-root
+
 # ---- maintain --------------------------------------------------------------
 
 # Evaluate every host and run checks
