@@ -49,6 +49,10 @@ in
       ];
       rebuildService = description: script: {
         inherit description script;
+        # These units run switch-to-configuration themselves: if a switch
+        # restarted them (their unit text changes with every nixpkgs update),
+        # it would kill itself halfway through.
+        restartIfChanged = false;
         unitConfig.ConditionPathExists = "${flakePath}/flake.nix";
         path = [
           pkgs.coreutils
@@ -121,6 +125,7 @@ in
         systemd.services.nixos-rollback = {
           description = "Switch the system back to the previous generation";
           path = [ config.nix.package ];
+          restartIfChanged = false; # see rebuildService
           serviceConfig.Type = "oneshot";
           script = ''
             nix-env --profile /nix/var/nix/profiles/system --rollback
