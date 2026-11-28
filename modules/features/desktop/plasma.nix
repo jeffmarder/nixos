@@ -7,22 +7,26 @@
   flake.modules.nixos.plasma =
     { lib, pkgs, ... }:
     let
-      # From the app menu, btrfs-assistant runs through pkexec, which resets
-      # PATH to /usr/bin:/bin:..., directories that are empty on NixOS. It then
-      # can't find findmnt/btrfs and quits silently (sudo from a terminal
-      # worked). Give its launcher a real PATH. Same store path, so the polkit
-      # rule still matches. (Worth sending upstream to nixpkgs.)
+      # btrfs-assistant must run as root; its launcher (what the app menu runs)
+      # gets there through pkexec. Two fixes on top of nixpkgs:
+      # - pkexec resets PATH to /usr/bin:/bin:..., empty on NixOS, so it
+      #   couldn't find findmnt/btrfs and quit silently. Give it a real PATH.
+      # - Started as a normal user (e.g. `btrfs-assistant` in a terminal), hand
+      #   off to the launcher, so it asks for the password instead of refusing.
+      # Same store path, so the polkit rule still matches. (Worth sending upstream.)
       btrfs-assistant = pkgs.btrfs-assistant.overrideAttrs (old: {
         nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeWrapper ];
         postFixup = (old.postFixup or "") + ''
-          wrapProgram $out/bin/btrfs-assistant --prefix PATH : ${
-            lib.makeBinPath [
-              pkgs.coreutils
-              pkgs.diffutils
-              pkgs.util-linux
-              pkgs.btrfs-progs
-            ]
-          }
+          wrapProgram $out/bin/btrfs-assistant \
+            --run '[ "$(${pkgs.coreutils}/bin/id -u)" = 0 ] || exec '"$out"'/bin/btrfs-assistant-launcher "$@"' \
+            --prefix PATH : ${
+              lib.makeBinPath [
+                pkgs.coreutils
+                pkgs.diffutils
+                pkgs.util-linux
+                pkgs.btrfs-progs
+              ]
+            }
         '';
       });
     in
