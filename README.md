@@ -420,3 +420,23 @@ Same flow, booted from a USB stick, with these differences:
 - [ ] Borg: declarative `services.borgbackup.jobs` (template in features/productivity/backup.nix)
 - [ ] Plasma: import shortcuts/panels with `rc2nix` from the Arch install
 - [ ] fwdesktop: verify ROCm on gfx1151 vs. Vulkan; remote builder + binary cache for fw13
+- [ ] Argus as its own project (decided 2026-11-27; planning in `~/Work/argus`,
+  start with its `docs/sprints/handoff.md`). A generic flake any NixOS config
+  can adopt, plus a desktop app with the Iris orb from daedalus. Built for
+  Jeff first; maybe public later; never upstream. Not a container: Argus
+  acts on the host, and its safety is the narrow units, git and try/keep.
+  This repo's part, phase by phase:
+  - [ ] Phase 1: `~/Work/argus` exports `nixosModules.repo`
+    (`nixos-from-repo`, the try/apply/revert/rollback units, the polkit
+    rule). `core/nixos-from-repo.nix` and the units in
+    `features/ai/argus.nix` move there; `auto-upgrade.nix`, `just` and
+    `sys` use the module (copied from `a343c29`).
+  - [ ] Phase 2: `homeManagerModules`/`nixosModules.argus` (the `argus`
+    command, harness launchers, the one permission list, check-ups, the
+    notebook, generic prompts). `features/ai/argus.nix` shrinks to an aspect
+    that sets options and adds Jeff's bits: the `just` commands, the Vorta
+    and drift checks, the personal half of `_argus-role.md`.
+  - [ ] Phase 3: the tools MCP server (answers from the pinned nixpkgs,
+    permissions enforced in one place). Phase 4: the desktop app (Electron,
+    ACP, a Keep button). Nothing to change here beyond the input bump.
+  - [ ] While developing: `--override-input argus path:/home/jsm/Work/argus`.
