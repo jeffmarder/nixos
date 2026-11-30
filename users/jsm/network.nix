@@ -4,13 +4,22 @@ let
   # My Wi-Fi networks, declared: a reinstalled machine joins them with no
   # setup. The name is also the password's key under `wifi:` in
   # secrets/common.yaml; `controld = true` resolves DNS through ControlD over
-  # TLS (Mullvad overrides DNS while connected).
+  # TLS (Mullvad overrides DNS while connected); `security = "sae"` for WPA3
+  # networks (default: WPA2, "wpa-psk").
   #
   # Networks joined by hand still work as usual (NetworkManager keeps those
   # in /etc). If one of them is declared here later, delete the old copy in
   # System Settings so it isn't listed twice.
   networks = {
-    # TODO: home = { ssid = "..."; controld = true; };
+    lucky = {
+      ssid = "Lucky";
+      controld = true;
+    };
+    tcc = {
+      ssid = "TCC";
+      controld = true;
+      security = "sae"; # WPA3
+    };
   };
 
   pskVar = name: "WIFI_PSK_" + lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name);
@@ -59,7 +68,7 @@ in
           mode = "infrastructure";
         };
         wifi-security = {
-          key-mgmt = "wpa-psk";
+          key-mgmt = net.security or "wpa-psk";
           psk = "$" + pskVar n;
         };
         ipv4 = {

@@ -429,7 +429,7 @@ Same flow, booted from a USB stick, with these differences:
 
 - [ ] Home Manager and Stylix master still say 26.11 while nixpkgs unstable is 27.05, so every host warns about mismatched versions (expected; goes away when they move to 27.05, seen 2026-11-28; Home Manager master still 26.11 on 2026-11-29)
 - [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)
-- [ ] Wi-Fi: list networks in `users/jsm/network.nix` (saved on fw13's Arch: Lucky, CBCI-D570, TCC) and add their passwords with `just secrets`; needs my age key on the machine doing it (not on fw13's Arch yet)
+- [x] Wi-Fi: Lucky and TCC (WPA3) declared in `users/jsm/network.nix`, both via ControlD; passwords in secrets (2026-11-29)
 - [ ] Secrets: delete the unused `github-token` from `secrets/common.yaml` and revoke it on GitHub
 - [ ] Secrets: decide whether account passwords move into sops (then `passwd` changes get reset on switch)
 - [ ] Secure Boot + TPM2 on fw13 and fwdesktop
