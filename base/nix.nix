@@ -19,10 +19,8 @@
         "nix-command"
         "flakes"
       ];
-      trusted-users = [
-        "root"
-        "@wheel"
-      ];
+      # Only root is a trusted Nix user (the default). A trusted user can
+      # make the daemon accept any store path, which is root in disguise.
       auto-optimise-store = true;
       warn-dirty = false;
     };

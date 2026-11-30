@@ -14,14 +14,14 @@ default:
 # Which files set an option, and its final value: just why services.openssh.enable
 [group('look')]
 why option h=host:
-    @nix eval --json .#nixosConfigurations.{{ h }}.options.{{ option }}.files \
+    @nix eval --json {{ quote(".#nixosConfigurations." + h + ".options." + option + ".files") }} \
       | jq -r '.[]' | sed -E 's|^/nix/store/[^/]+-source/||'
-    @echo "= $(nix eval --json .#nixosConfigurations.{{ h }}.config.{{ option }})"
+    @echo "= $(nix eval --json {{ quote(".#nixosConfigurations." + h + ".config." + option) }})"
 
 # Explore a host's config interactively (try: config.services.<TAB>)
 [group('tools')]
 repl h=host:
-    nix repl .#nixosConfigurations.{{ h }}
+    nix repl {{ quote(".#nixosConfigurations." + h) }}
 
 # Uncommitted changes apps made to their writable configs in ./config
 [group('look')]
@@ -143,7 +143,7 @@ _created file next:
 # Build a host and show what would change, without activating
 [group('change')]
 diff h=host:
-    nh os build . --hostname {{ h }}
+    nh os build . --hostname {{ quote(h) }}
 
 # Build and activate this machine (now and on next boot), passwordless
 [group('change')]
@@ -195,17 +195,17 @@ update-status:
       journalctl -u auto-upgrade.service -n 25 --no-pager
     fi
 
-# Build here, activate on another machine over SSH: just deploy fwdesktop
+# Switch another machine over SSH (it builds; asks for its sudo password): just deploy fwdesktop
 [group('change')]
-[confirm('Build here and switch that machine over SSH?')]
+[confirm('Build on that machine and switch it over SSH?')]
 deploy h:
-    nixos-rebuild switch --flake .#{{ h }} --target-host {{ h }} --sudo
+    nixos-rebuild switch --flake {{ quote(".#" + h) }} --build-host {{ quote(h) }} --target-host {{ quote(h) }} --sudo --ask-sudo-password
 
 # Boot a host's config in a throwaway QEMU VM: just vm fw13
 [group('change')]
 vm h="vm":
-    nixos-rebuild build-vm --flake .#{{ h }}
-    ./result/bin/run-{{ h }}-vm
+    nixos-rebuild build-vm --flake {{ quote(".#" + h) }}
+    {{ quote("./result/bin/run-" + h + "-vm") }}
 
 # ---- disk encryption -------------------------------------------------------
 
@@ -249,7 +249,7 @@ fmt:
 # Edit encrypted secrets
 [group('tools')]
 secrets file="secrets/common.yaml":
-    sops {{ file }}
+    sops {{ quote(file) }}
 
 # Re-encrypt all secrets after adding a key to .sops.yaml
 [group('tools')]

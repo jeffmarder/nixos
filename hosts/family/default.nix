@@ -18,4 +18,8 @@
   ];
 
   my.disk.device = "/dev/nvme0n1"; # TODO: real device (by-id)
+
+  # My Syncthing's web page has no password, and others log in here: they
+  # could use it to share my folders to their own devices.
+  home-manager.users.jsm.services.syncthing.enable = false;
 }

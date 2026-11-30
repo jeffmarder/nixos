@@ -122,7 +122,7 @@ in
   # can turn it off with a plain `= false`.
 
   home-manager.users.jsm.services.syncthing.enable = lib.mkDefault true;
-  networking.firewall = {
+  networking.firewall = lib.mkIf config.home-manager.users.jsm.services.syncthing.enable {
     allowedTCPPorts = [ 22000 ];
     allowedUDPPorts = [
       22000

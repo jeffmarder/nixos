@@ -8,7 +8,14 @@
 }:
 {
   users.defaultUserShell = pkgs.zsh;
-  security.sudo.wheelNeedsPassword = true;
+  security.sudo = {
+    wheelNeedsPassword = true;
+    execWheelOnly = true; # only admins can even run sudo
+  };
+
+  # Root has no password and can't log in anywhere; admins use sudo. (If the
+  # system ever won't boot, pick an older generation in the boot menu.)
+  users.users.root.hashedPassword = "!";
 
   assertions = [
     {

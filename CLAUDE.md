@@ -124,7 +124,8 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
   .#nixosConfigurations.$(uname -n).config.system.build.toplevel`). No
   imperative installs (nix-env, nix profile, flatpak install, editing /etc)
   except to diagnose.
-- Applying needs no password (admins, `base/updates`): `systemctl start nixos-try`
+- Applying needs no password (admins, `base/updates`), but Jeff approves
+  each try/apply/rollback you run (the permission prompt): `systemctl start nixos-try`
   activates the repo until the next reboot (no boot entry), `nixos-apply` makes
   it permanent, `nixos-revert` undoes a try, `nixos-rollback` goes back a
   generation. Results: `journalctl -u <unit> -n 50`,
@@ -149,8 +150,9 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
 ## Permissions
 
 Interactive Claude sessions in this repo use `.claude/settings.json` (allow
-read/build/try/apply; always ask for commit, push, sudo, `rm -rf`, `git reset
---hard`; never read SSH/GPG/sops keys or `.env`).
+read/build/revert; always ask for try, apply, rollback, commit, push, sudo,
+`rm -rf`, `git reset --hard`, `nix eval` and web fetches; never read SSH/GPG/sops keys, `.env` or
+`/run/secrets`). The security model is in README "Security"; keep it true.
 
 ## Lessons learned
 
@@ -164,6 +166,12 @@ read/build/try/apply; always ask for commit, push, sudo, `rm -rf`, `git reset
   started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them
   with a real PATH and call `/run/wrappers/bin/pkexec` by path (see the
   btrfs-assistant fix in `packages/btrfs-assistant.nix`).
+- Root in disguise: the `podman` group (root's podman socket), `libvirtd`,
+  `docker`, and Nix `trusted-users`. Nobody joins `podman`/`docker`
+  (rootless needs no group); `libvirtd` is admins only; `trusted-users` stays root only (deploys build
+  on the target instead). The boot menu editor stays off.
+- Just recipe arguments go through `quote()`: a bare `{{ arg }}` is pasted
+  into the shell, so an argument could run commands.
 - Home Manager's git config is read-only, so `gh auth setup-git` can't write
   to it: GitHub HTTPS auth goes through `programs.gh.gitCredentialHelper`.
 - Unfree packages (Open WebUI, JetBrains IDEs, the QL-1100 driver) have no

@@ -10,7 +10,11 @@
   ...
 }:
 let
-  everyone = lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
+  # Admins only: the libvirtd group is root-equivalent (a VM can be given
+  # any host disk).
+  admins = lib.attrNames (
+    lib.filterAttrs (_: u: u.isNormalUser && lib.elem "wheel" u.extraGroups) config.users.users
+  );
 in
 {
   # ---- Editors ----------------------------------------------------------------
@@ -123,13 +127,15 @@ in
 
   # ---- Containers -------------------------------------------------------------
 
-  # Rootless podman, with a `docker` alias for tools that expect it.
+  # Rootless podman, with a `docker` alias for tools that expect it. Nobody
+  # joins the `podman` group: rootless needs no group (Docker API tools use
+  # $XDG_RUNTIME_DIR/podman/podman.sock), and the group opens root's podman
+  # socket, which is root without a password.
   virtualisation.podman = {
     enable = true;
     dockerCompat = true;
     defaultNetwork.settings.dns_enabled = true;
   };
-  users.groups.podman.members = everyone;
 
   # Rootless podman keeps images per user, which podman's own autoPrune
   # (root only) never sees. Weekly, each user drops dangling images (old
@@ -157,5 +163,5 @@ in
     qemu.swtpm.enable = true; # TPM for Windows 11 / Secure Boot guests
   };
   programs.virt-manager.enable = true;
-  users.groups.libvirtd.members = everyone;
+  users.groups.libvirtd.members = admins;
 }

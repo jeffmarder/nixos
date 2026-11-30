@@ -35,7 +35,6 @@
       "Bash(just drift:*)",
       "Bash(just update-status:*)",
       "Bash(just search:*)",
-      "Bash(nix eval:*)",
       "Bash(nix flake metadata:*)",
       "Bash(nix flake check:*)",
       "Bash(nix fmt:*)",
@@ -43,17 +42,13 @@
       "Bash(just diff:*)",
       "Bash(just check:*)",
       "Bash(just fmt:*)",
-      "Bash(systemctl start nixos-try:*)",
-      "Bash(systemctl start nixos-apply:*)",
       "Bash(systemctl start nixos-revert:*)",
-      "Bash(systemctl start nixos-rollback:*)",
       "Read(//var/lib/auto-upgrade/**)",
       "Read(//var/lib/nixos-apply/**)",
       "Read(//run/current-system)",
       "Read(~/.cache/Vorta/**)",
       "Read(//etc/**)",
-      "WebSearch",
-      "WebFetch"
+      "WebSearch"
     ],
     "ask": [
       "Bash(git commit:*)",
@@ -61,13 +56,20 @@
       "Bash(git reset --hard:*)",
       "Bash(sudo:*)",
       "Bash(run0:*)",
-      "Bash(rm -rf:*)"
+      "Bash(rm -rf:*)",
+      "Bash(systemctl start nixos-try:*)",
+      "Bash(systemctl start nixos-apply:*)",
+      "Bash(systemctl start nixos-rollback:*)",
+      "Bash(just try:*)",
+      "Bash(just switch:*)",
+      "Bash(just rollback:*)"
     ],
     "deny": [
       "Read(~/.ssh/**)",
       "Read(~/.gnupg/**)",
       "Read(~/.config/sops/**)",
-      "Read(**/.env)"
+      "Read(**/.env)",
+      "Read(//run/secrets/**)"
     ]
   }
 }

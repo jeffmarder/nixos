@@ -6,6 +6,9 @@
       systemd-boot = {
         enable = lib.mkDefault true;
         configurationLimit = 15;
+        # No editing the kernel command line at the boot menu: `init=/bin/sh`
+        # there would be a root shell for anyone at the keyboard.
+        editor = false;
       };
       efi.canTouchEfiVariables = true;
     };

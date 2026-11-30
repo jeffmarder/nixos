@@ -110,7 +110,7 @@ system-side that's theirs, and their own Home Manager config
   they're on. Mine (`users/jsm/`): git identity, SSH hosts, apps, my whole
   Plasma setup (`plasma.nix`), my networks (Wi-Fi, ControlD, NetBird,
   Mullvad, Syncthing), the label printer, voice typing. They come with
-  me to the family PC too.
+  me to the family PC too, except Syncthing (see Security).
 
 Per-host, per-person tweaks go in the host file, e.g.
 `home-manager.users.jsm.services.syncthing.enable = false;`
@@ -148,11 +148,12 @@ just rollback        # back to the previous generation
 just diff fw13       # build any host and see what would change
 just update          # bump all inputs (nixpkgs etc.), show diff, then `just switch`
 just update-status   # automatic updates: last run, restart pending?, next run
-just deploy fwdesktop
+just deploy fwdesktop # switch another machine over SSH (it builds; asks for its sudo password)
 just vm fw13         # boot any host's config in a throwaway VM
 ```
 
-switch/try/revert/rollback need no password for admins (`base/updates`).
+switch/try/revert/rollback need no password for an admin at the keyboard
+(`base/updates`; see Security).
 Rolling back also works from the boot menu: pick an older generation.
 Bare `just` lists every recipe.
 
@@ -256,7 +257,10 @@ How a machine unlocks at boot:
 | Recovery key | only if TPM unlock breaks | every machine, stored in Bitwarden |
 
 TPM unlock is bound to Secure Boot (PCR 7): firmware updates don't break it,
-but booting anything unsigned falls back to the passphrase. So per machine,
+but booting anything unsigned falls back to the passphrase. TPM-only unlock
+keeps a pulled disk locked, but someone holding the whole machine has known
+ways in (e.g. swapping in a fake root partition the TPM unlocks for). That's
+acceptable for a desktop at home, not for a laptop, hence the PIN on fw13. So per machine,
 in this order:
 
 1. Install (disko asks for the passphrase).
@@ -266,6 +270,40 @@ in this order:
 
 `just encryption-status` lists what's enrolled. Re-running `just enroll-tpm`
 replaces the old TPM enrollment.
+
+## Security
+
+What protects what, so the trade-offs are choices, not accidents:
+
+- **Disk**: encrypted everywhere (above). Until Secure Boot is on, someone
+  with the machine could tamper with the plain boot partition and catch the
+  passphrase; Secure Boot is phase 2 of every install.
+- **Boot**: the boot menu can't edit the kernel command line (that would be
+  a root shell for anyone at the keyboard).
+- **Network**: inbound is closed by default. SSH is key-only, admins only,
+  no root, and its port is open only on fwdesktop and vm, where fail2ban
+  bans addresses that keep failing (never NetBird addresses). Local AI (Ollama, Open WebUI) is
+  reachable only over NetBird. Syncthing's port is open, but only devices I
+  approve can connect. Its web page has no password, so it's off on the
+  family PC, where other people log in.
+- **Root** has no password and can't log in, locally or over SSH; admins
+  use sudo.
+- **My account is effectively root on my own machines**, on purpose (like
+  passwordless sudo): at the keyboard an admin applies `~/nixos` without a
+  password, so whatever can edit that repo can change the system; every
+  change is a git diff and undoable from the boot menu. Over SSH, root takes
+  the sudo password (the no-password rule is local only, Nix trusts only
+  root, nobody is in `podman`), with one exception: on hosts with the `dev`
+  role, admins are in `libvirtd` (for VMs without a password prompt), which
+  is root-equivalent.
+- **Everyone else** (family, guest): no admin rights, can't apply, can't sudo.
+- **Software comes from**: nixpkgs, the flake inputs pinned in `flake.lock`,
+  and the binary caches in `nix.settings` (cache.nixos.org; numtide's on
+  hosts with the `ai` role). A cache's key can vouch for any package, so each
+  one is trusted like nixpkgs itself.
+- **Agents** (Claude Code): `.claude/settings.json` lets them read, build
+  and revert a try; applying a change (try, apply, rollback), commits,
+  pushes, sudo and fetching web pages ask me first.
 
 ## Installing
 
