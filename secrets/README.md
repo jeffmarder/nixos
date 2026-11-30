@@ -1,7 +1,7 @@
 # Secrets (sops-nix)
 
 Encrypted YAML files live here and are safe to commit. Each value is encrypted
-for a list of age keys (`.sops.yaml`): mine, so I can edit, and each host's,
+for a list of keys (`.sops.yaml`): my SSH key, so I can edit, and each host's,
 so it can decrypt at boot. Decrypted values land in `/run/secrets/<name>` (RAM,
 root-only by default). They never go into the Nix store or git in plain text.
 
@@ -9,9 +9,7 @@ root-only by default). They never go into the Nix store or git in plain text.
 
 `just secrets` opens `secrets/common.yaml` decrypted in $EDITOR and encrypts
 it again on save. It unlocks with my SSH key, `~/.ssh/id_ed25519` (the one I
-copy to every machine; sops asks for its passphrase if it has one), or the
-old age key in `~/.config/sops/age/keys.txt` until that's removed from
-`.sops.yaml`. Every host decrypts `common.yaml` at activation, so a secret
+copy to every machine; sops asks for its passphrase if it has one). Every host decrypts `common.yaml` at activation, so a secret
 the config declares must exist in the file, or the build fails.
 
 ## What goes in common.yaml

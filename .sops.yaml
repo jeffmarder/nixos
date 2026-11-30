@@ -8,5 +8,4 @@ creation_rules:
     key_groups:
       - age:
           - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHZrLDl6fils03RQJFdDSeK3pHJFnkK5fNakODN5kN5m # jsm: my SSH key
-          - age16ymxvlme2jgp64ns5xlme9ml5ffxw7glgrylt7kpapdrq9hyg97sdsyne8 # jsm: old age key (remove once the SSH key works)
           - age19phkj2slzyuyrsm7m4yypnpyhjwqexp9ucge20tlrrqy5zqkdfqqwae4al # vm
