@@ -15,13 +15,19 @@ in
 
   home-manager.sharedModules = [
     {
+      # Terminal workspace for agents. Personal settings go in the user's
+      # file (programs.herdr.settings; mine: users/jsm/apps.nix).
+      programs.herdr = {
+        enable = true;
+        package = agents.herdr;
+      };
+
       home.packages = [
         # CLIs
         agents.claude-code
         agents.codex
         agents.opencode
         agents.ccusage
-        agents.herdr
         # desktop apps (were AUR on Arch)
         agents.claude-desktop
         agents.chatgpt

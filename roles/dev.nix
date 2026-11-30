@@ -22,7 +22,6 @@ in
   # GUI editors and IDEs manage their own settings; Nix only installs them.
   environment.systemPackages = with pkgs; [
     zed-editor # settings: config/zed (writable, below)
-    vscodium # replaces Arch's `code` (Code - OSS); same ~/.vscode-oss extensions dir
     kdePackages.kate
     # JetBrains IDEs straight from nixpkgs (no Toolbox): updated with the
     # system, settings/plugins in ~/.config/JetBrains/<IDE><version> as usual.
@@ -34,6 +33,12 @@ in
 
   home-manager.sharedModules = [
     {
+      # VSCodium replaces Arch's `code` (Code - OSS); same ~/.vscode-oss
+      # extensions dir. Personal settings go in the user's file
+      # (programs.vscodium.profiles.default.userSettings; mine:
+      # users/jsm/apps.nix).
+      programs.vscodium.enable = true;
+
       my.mutableConfig.zed = "config/zed";
 
       # Neovim + LazyVim: Nix provides Neovim and the tools LazyVim shells out
