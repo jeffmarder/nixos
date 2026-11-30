@@ -186,5 +186,9 @@ read/build/revert; always ask for try, apply, rollback, commit, push, sudo,
   `tinted-schemes` input, not `pkgs.base16-schemes` (evaluation would have to
   build it, and `--no-build` fails); its YAML parser chokes on indented
   comments (Dracula), so such schemes go inline as an attrset.
+- Activation scripts run with a near-empty PATH. Anything that depends on
+  it gets a wrong answer without failing: `kbuildsycoca6` silently dropped
+  apps with `TryExec` (kitty), so pins went generic after every switch.
+  Give such steps the session's PATH (see `rebuildSycoca` in `base/desktop.nix`).
 - Don't take package metadata on trust: the Vocalinux "Flatpak" didn't exist
   and Brother re-packed the QL-1100 RPM; verify sources and hashes.

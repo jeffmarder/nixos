@@ -4,6 +4,7 @@
 # How Plasma looks and behaves is personal: each person's settings are in
 # their user folder (mine: users/jsm/plasma.nix), via plasma-manager.
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -38,10 +39,14 @@
   # than the session uses. Caches of other (wrapped) apps, named after their
   # own paths, are still deleted. nixpkgs' rm-at-login
   # (nixos-rebuild-sycoca.service) is left alone.
+  # It runs with the session's PATH: activation scripts get a near-empty
+  # one, and KDE drops every app whose TryExec isn't on PATH (kitty: the
+  # pinned launcher went generic and the running window split off from it).
   system.userActivationScripts.rebuildSycoca = lib.mkForce ''
     cache="''${XDG_CACHE_HOME:-$HOME/.cache}"
     marker=$(mktemp "$cache/.sycoca-marker.XXXXXX")
-    ${pkgs.kdePackages.kservice}/bin/.kbuildsycoca6-wrapped --noincremental >/dev/null 2>&1 || true
+    session_path=$(${config.systemd.package}/bin/systemctl --user show-environment | grep '^PATH=' | cut -d= -f2-)
+    PATH="$session_path" ${pkgs.kdePackages.kservice}/bin/.kbuildsycoca6-wrapped --noincremental >/dev/null 2>&1 || true
     find "$cache" -maxdepth 1 -name 'ksycoca*' ! -newer "$marker" -print -delete
     rm -f "$marker"
   '';
