@@ -17,7 +17,6 @@ secret the config declares must exist in the file, or the build fails.
 
 ```yaml
 controld-dns: 76.76.2.22#<resolver-id>.dns.controld.com   # from the old ~/.zshrc
-github-token: github_pat_...   # read-only, this repo only: automatic updates
 wifi:
   home: <wifi password>        # one key per network in users/jsm/network.nix
 ```
