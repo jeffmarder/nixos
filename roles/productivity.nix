@@ -32,10 +32,6 @@ in
   # machine (Vorta > Profile > Export/Import). Use `wait-for-repo` as the
   # profile's pre-backup command (Profile > Shell Commands), so a backup
   # right after resume waits for Wi-Fi or the drive.
-  #
-  # Possible later: native `services.borgbackup.jobs` (declared jobs, runs
-  # without login) once secrets hold the passphrase and SSH key; Vorta would
-  # then stay for browsing and restoring.
   home-manager.sharedModules = [
     {
       xdg.autostart = {

@@ -427,14 +427,14 @@ Same flow, booted from a USB stick, with these differences:
 
 ## Open TODOs
 
-- [ ] Home Manager and Stylix master still say 26.11 while nixpkgs unstable is 27.05, so every host warns about mismatched versions (expected; goes away when they move to 27.05, seen 2026-11-28)
-- [ ] `my.disk.device`: switch to `/dev/disk/by-id/...` paths on real hardware
-- [ ] Secrets: create age key + `secrets/common.yaml` (ControlD resolver, Wi-Fi passwords), move user password into sops
-- [ ] Wi-Fi: list networks in `users/jsm/network.nix`
+- [ ] Home Manager and Stylix master still say 26.11 while nixpkgs unstable is 27.05, so every host warns about mismatched versions (expected; goes away when they move to 27.05, seen 2026-11-28; Home Manager master still 26.11 on 2026-11-29)
+- [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)
+- [ ] Wi-Fi: list networks in `users/jsm/network.nix` (saved on fw13's Arch: Lucky, CBCI-D570, TCC) and add their passwords with `just secrets`; needs my age key on the machine doing it (not on fw13's Arch yet)
+- [ ] Secrets: delete the unused `github-token` from `secrets/common.yaml` and revoke it on GitHub
+- [ ] Secrets: decide whether account passwords move into sops (then `passwd` changes get reset on switch)
 - [ ] Secure Boot + TPM2 on fw13 and fwdesktop
 - [x] Brother QL-1100 label printer: packaged + CUPS queue (users/jsm/label-printer.nix)
 - [ ] Label printer: set `my.labelPrinter.deviceUri` if `lpinfo -v` shows a serial-specific URI
 - [ ] family: hardware (`fastfetch`), disk, real accounts for family members
-- [ ] Borg: declarative `services.borgbackup.jobs` (notes in roles/productivity.nix)
-- [ ] Plasma: import shortcuts/panels with `rc2nix` from the Arch install
+- [x] Plasma: panels, and my one custom shortcut (Alt = Vocalinux toggle), are in `users/jsm/plasma.nix` (2026-11-29)
 - [ ] fwdesktop: verify ROCm on gfx1151 vs. Vulkan; remote builder + binary cache for fw13

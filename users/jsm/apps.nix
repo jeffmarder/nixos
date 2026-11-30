@@ -3,7 +3,10 @@
 { pkgs, ... }:
 {
   home-manager.users.jsm = {
-    home.packages = [ pkgs.bitwarden-desktop ];
+    home.packages = with pkgs; [
+      bitwarden-desktop
+      yt-dlp # video downloader (youtube-dl's maintained successor)
+    ];
 
     # My herdr settings (the app comes with roles/ai.nix). herdr also writes
     # its config.toml itself, so these are merged into that file at each
@@ -28,6 +31,16 @@
         "editor.cursorStyle" = "block";
       };
     };
+  };
+
+  # My default apps, as the defaults on hosts I'm on. Not via Home Manager:
+  # that would lock ~/.config/mimeapps.list, and System Settings (anyone's
+  # own choice) writes there.
+  xdg.mime.defaultApplications = {
+    "text/html" = "vivaldi-stable.desktop";
+    "x-scheme-handler/http" = "vivaldi-stable.desktop";
+    "x-scheme-handler/https" = "vivaldi-stable.desktop";
+    "text/csv" = "calc.desktop"; # LibreOffice Calc
   };
 
   # Voice typing: Vocalinux (packages/vocalinux.nix), and the typing and

@@ -23,7 +23,7 @@
     media
   ];
 
-  my.disk.device = "/dev/nvme0n1"; # TODO: use the /dev/disk/by-id/nvme-... path
+  my.disk.device = "/dev/nvme0n1"; # one NVMe slot: always the installed SSD, whichever it is
   my.framework.chargeLimit = 80;
   services.fprintd.enable = true; # fingerprint reader
 

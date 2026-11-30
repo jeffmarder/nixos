@@ -8,6 +8,7 @@
 # To find the name of a setting you changed in System Settings, diff the files
 # in ~/.config before/after, or dump them all as Nix:
 #   nix run github:nix-community/plasma-manager -- rc2nix
+{ lib, pkgs, ... }:
 {
   home-manager.users.jsm.programs.plasma = {
     enable = true;
@@ -65,6 +66,14 @@
         autoSuspend.action = "nothing";
       };
       battery.powerProfile = "powerSaving";
+    };
+
+    # Alt by itself toggles voice typing. Vocalinux (users/jsm/apps.nix) can't
+    # grab keys on Wayland, so KDE calls its D-Bus toggle.
+    hotkeys.commands.toggle-vocalinux = {
+      name = "Toggle Vocalinux";
+      key = "Alt";
+      command = "${lib.getExe' pkgs.glib "gdbus"} call --session --dest com.vocalinux.Vocalinux --object-path /com/vocalinux/Vocalinux --method com.vocalinux.Vocalinux.Toggle";
     };
 
     krunner = {

@@ -23,6 +23,7 @@
     file
     bc
     dos2unix
+    smartmontools # smartctl: disk health
   ];
 
   home-manager.sharedModules = [
