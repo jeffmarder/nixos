@@ -4,7 +4,7 @@
 # Encryption: LUKS2 over the whole root partition (system, /home, /nix, logs);
 # only the boot partition (ESP) is plain. No disk swap (zram only), so nothing
 # unencrypted ever reaches the disk. Unlock methods, after installing:
-#   just recovery-key       print a recovery key once; keep it in Bitwarden
+#   just recovery-key       print a recovery key once; keep it in 1Password
 #   just enroll-tpm [pin]   unlock via TPM (bound to Secure Boot, PCR 7), optional PIN
 #   just encryption-status  what's enrolled
 # The passphrase from install always stays as a fallback. See README "Disk encryption".

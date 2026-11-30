@@ -3,9 +3,8 @@
 { pkgs, ... }:
 {
   home-manager.users.jsm = {
-    home.packages = with pkgs; [
-      bitwarden-desktop
-      yt-dlp # video downloader (youtube-dl's maintained successor)
+    home.packages = [
+      pkgs.yt-dlp # video downloader (youtube-dl's maintained successor)
     ];
 
     # My herdr settings (the app comes with roles/ai.nix). herdr also writes

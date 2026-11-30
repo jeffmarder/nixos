@@ -8,10 +8,11 @@ root-only by default). They never go into the Nix store or git in plain text.
 ## Editing
 
 `just secrets` opens `secrets/common.yaml` decrypted in $EDITOR and encrypts
-it again on save. It needs my personal age key in
-`~/.config/sops/age/keys.txt` (backed up in Bitwarden; on a new machine,
-restore it there). Every host decrypts `common.yaml` at activation, so a
-secret the config declares must exist in the file, or the build fails.
+it again on save. It unlocks with my SSH key, `~/.ssh/id_ed25519` (the one I
+copy to every machine; sops asks for its passphrase if it has one), or the
+old age key in `~/.config/sops/age/keys.txt` until that's removed from
+`.sops.yaml`. Every host decrypts `common.yaml` at activation, so a secret
+the config declares must exist in the file, or the build fails.
 
 ## What goes in common.yaml
 
@@ -26,16 +27,22 @@ Add matching entries to `networks` in `users/jsm/network.nix`
 
 ## Adding a host
 
-The host decrypts with its SSH host key, converted to an age key:
+A machine decrypts with its own SSH host key (created at install). On the
+new machine, after connecting to Wi-Fi by hand once and copying my SSH keys
+to `~/.ssh`:
 
 ```sh
-ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub   # on the host (or via ssh-keyscan)
+cd ~/nixos && just register-host
 ```
 
-Add it to `.sops.yaml`, then `just rekey`, commit, switch.
+It adds the machine's key to `.sops.yaml`, re-encrypts the secrets for it
+(unlocking with my SSH key), commits, pushes and switches. From then on the
+declared Wi-Fi and other secrets work there; delete the hand-made Wi-Fi
+connection in System Settings. Safe to run again.
 
-To have secrets work on the very first boot, create the host key in the
-installer before `nixos-install` and rekey with it:
+Optional, to have secrets work on the very first boot: create the host key
+in the installer before `nixos-install`, register its public key from
+another machine, and rekey:
 
 ```sh
 ssh-keygen -t ed25519 -N "" -f /mnt/etc/ssh/ssh_host_ed25519_key

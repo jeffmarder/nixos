@@ -229,7 +229,7 @@ enroll-tpm pin="":
     [ {{ quote(pin) }} = pin ] && args+=(--tpm2-with-pin=yes)
     sudo systemd-cryptenroll "${args[@]}" /dev/disk/by-partlabel/disk-main-root
 
-# Create a recovery key. It's printed once: store it in Bitwarden.
+# Create a recovery key. It's printed once: store it in 1Password.
 [group('encryption')]
 recovery-key:
     sudo systemd-cryptenroll --recovery-key /dev/disk/by-partlabel/disk-main-root
@@ -256,3 +256,28 @@ secrets file="secrets/common.yaml":
 [confirm('Re-encrypt every secrets file for the keys in .sops.yaml?')]
 rekey:
     for f in secrets/*.yaml; do sops updatekeys -y "$f"; done
+
+# On a new machine, once ~/.ssh has my keys: let it read secrets, commit, push, switch
+[group('create')]
+[confirm('Register this machine for secrets, re-encrypt, commit, push and switch?')]
+register-host:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The tools (sops, ssh-to-age, yq) come from the dev shell.
+    command -v yq >/dev/null || exec nix develop --command just --yes register-host
+    name=$(uname -n)
+    [ -r ~/.ssh/id_ed25519.pub ] || { echo "Copy your SSH keys to ~/.ssh first (id_ed25519 and .pub)." >&2; exit 1; }
+    me=$(cut -d' ' -f1,2 ~/.ssh/id_ed25519.pub)
+    grep -qF "$me" .sops.yaml || { echo "~/.ssh/id_ed25519 isn't one of the keys in .sops.yaml, so it can't unlock the secrets." >&2; exit 1; }
+    key=$(ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub)
+    if grep -q "$key" .sops.yaml; then
+      echo "$name is already in .sops.yaml."
+    else
+      KEY=$key NAME=$name yq -i '.creation_rules[0].key_groups[0].age += [strenv(KEY)] | .creation_rules[0].key_groups[0].age[-1] line_comment = strenv(NAME)' .sops.yaml
+      echo "Added $name to .sops.yaml."
+    fi
+    for f in secrets/*.yaml; do sops updatekeys -y "$f"; done
+    git add .sops.yaml secrets/
+    git diff --cached --quiet || git commit -m "Secrets: register $name"
+    git push || { git pull --rebase && git push; }
+    just switch

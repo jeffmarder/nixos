@@ -1,26 +1,12 @@
-# Who can decrypt which secrets. See secrets/README.md.
-#
-# Every key is an age public key:
-#   me:    age-keygen -y ~/.config/sops/age/keys.txt
-#   hosts: ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub   (run on the host)
-#
-# After editing this file: `just rekey`.
-keys:
-  - &jsm age16ymxvlme2jgp64ns5xlme9ml5ffxw7glgrylt7kpapdrq9hyg97sdsyne8
-  - &vm age19phkj2slzyuyrsm7m4yypnpyhjwqexp9ucge20tlrrqy5zqkdfqqwae4al
-  # - &fw13 age1...
-  # - &fwdesktop age1...
-
+# Who can decrypt secrets/common.yaml (see secrets/README.md):
+#   me:       my SSH public key as is (sops unlocks with ~/.ssh/id_ed25519)
+#   machines: each one's SSH host key as an age key; on a new machine, run
+#             `just register-host` (adds it here, re-encrypts, switches)
+# After editing this file by hand: `just rekey`.
 creation_rules:
-  # Shared by all machines
   - path_regex: secrets/common\.yaml$
     key_groups:
       - age:
-          - *jsm
-          - *vm
-          # - *fw13
-          # - *fwdesktop
-  # Per-host files, e.g. secrets/fwdesktop.yaml
-  # - path_regex: secrets/fwdesktop\.yaml$
-  #   key_groups:
-  #     - age: [*jsm, *fwdesktop]
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHZrLDl6fils03RQJFdDSeK3pHJFnkK5fNakODN5kN5m # jsm: my SSH key
+          - age16ymxvlme2jgp64ns5xlme9ml5ffxw7glgrylt7kpapdrq9hyg97sdsyne8 # jsm: old age key (remove once the SSH key works)
+          - age19phkj2slzyuyrsm7m4yypnpyhjwqexp9ucge20tlrrqy5zqkdfqqwae4al # vm

@@ -112,6 +112,7 @@
           sops # edit encrypted secrets
           age
           ssh-to-age # turn SSH host keys into age keys for sops
+          yq-go # edit .sops.yaml (just register-host)
           nixd # Nix language server
         ];
       };

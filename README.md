@@ -254,7 +254,7 @@ How a machine unlocks at boot:
 | Passphrase (set during install) | type it at every boot (graphical prompt) | always kept as the fallback |
 | TPM2 + PIN | short PIN; the TPM locks out guessing | fw13 |
 | TPM2 only | no prompt, straight to the login screen | fwdesktop (also makes remote reboots work) |
-| Recovery key | only if TPM unlock breaks | every machine, stored in Bitwarden |
+| Recovery key | only if TPM unlock breaks | every machine, stored in 1Password |
 
 TPM unlock is bound to Secure Boot (PCR 7): firmware updates don't break it,
 but booting anything unsigned falls back to the passphrase. TPM-only unlock
@@ -265,7 +265,7 @@ in this order:
 
 1. Install (disko asks for the passphrase).
 2. Turn on Secure Boot (`roles/secure-boot.nix`).
-3. `just recovery-key`: it's printed once; put it in Bitwarden.
+3. `just recovery-key`: it's printed once; put it in 1Password.
 4. `just enroll-tpm pin` (laptop) or `just enroll-tpm` (desktop).
 
 `just encryption-status` lists what's enrolled. Re-running `just enroll-tpm`
@@ -411,19 +411,21 @@ key (`secrets/README.md`); try `secure-boot` with the `secboot` firmware.
 
 Same flow, booted from a USB stick, with these differences:
 
-- Before step 4: set `my.disk.device` to the `/dev/disk/by-id/...` path (`ls -l
-  /dev/disk/by-id/`), and paste the useful parts of
+- Before step 4: on a machine with more than one disk slot, set
+  `my.disk.device` to its `/dev/disk/by-id/...` path (`ls -l /dev/disk/by-id/`;
+  fw13 has one slot and keeps `/dev/nvme0n1`), and paste the useful parts of
   `nixos-generate-config --no-filesystems --show-hardware-config` into the
   host's `hardware.nix`. Commit those.
 - disko will ask for the LUKS passphrase (that's the disk encryption password
   you type at boot until TPM2 unlock is set up).
-- Secrets on first boot: pre-create the SSH host key in `/mnt` and rekey
-  before `nixos-install` (`secrets/README.md`).
+- Wi-Fi: connect by hand in the installer, and again on first boot (or
+  tether a phone over USB).
 - Back up the old system first: disko destroys the disk.
-- After first boot: Secure Boot, a recovery key and TPM unlock, in that order
-  (see Disk encryption above).
-- Restore `~/.ssh` (your keys, incl. the one rsync.net/Vorta uses) before
-  restoring anything else from backup: keep a copy of that key in Bitwarden.
+- After first boot: copy `~/.ssh` (my keys, incl. the one rsync.net/Vorta
+  uses) to the new machine, then `just register-host`: the machine can read
+  secrets, and the declared Wi-Fi takes over.
+- Then Secure Boot, a recovery key and TPM unlock, in that order (see Disk
+  encryption above).
 
 ## Open TODOs
 
