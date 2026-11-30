@@ -4,25 +4,12 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 host := `uname -n`
 
-# Bare `just`: the `sys` menu when it's installed and interactive, else the list
+# Bare `just`: list the recipes
 [private]
 default:
-    #!/usr/bin/env bash
-    if command -v sys >/dev/null && [ -t 0 ]; then exec sys; else just --list --unsorted; fi
+    @just --list --unsorted
 
 # ---- understand ------------------------------------------------------------
-
-# Everything on a host: users, enabled services/programs, packages
-[group('look')]
-show h=host:
-    nix eval --json .#inventory.{{ h }} | jq
-
-# How two hosts differ: just compare fw13 fwdesktop
-[group('look')]
-compare a b:
-    @diff --color=always -u \
-      <(nix eval --json .#inventory.{{ a }} | jq 'del(.host)') \
-      <(nix eval --json .#inventory.{{ b }} | jq 'del(.host)') || true
 
 # Which files set an option, and its final value: just why services.openssh.enable
 [group('look')]
@@ -41,52 +28,15 @@ repl h=host:
 drift:
     @git status --short config/ && git diff --stat config/
 
-# Which hosts/users have a package, and what adds it: just has firefox [host]
-[group('look')]
-has pkg h="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    pkg={{ quote(pkg) }}
-    [[ "$pkg" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "not a package name: $pkg" >&2; exit 1; }
-    hosts={{ quote(h) }}
-    [[ -n "$hosts" ]] || hosts=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]')
-    for host in $hosts; do
-      nix eval --json ".#lib.whereIs.$host" --apply "f: f \"$pkg\"" | jq -r --arg h "$host" --arg pkg "$pkg" '
-        def where: sub("^/nix/store/[^/]+-source/"; "")
-          | sub(", via option nixos\\.modules\\.(?<a>.*)$"; "  (role or user \(.a))")
-          | if startswith("nixos/") then "nixpkgs: " + . + "  (enabled by a NixOS option)" else . end;
-        if (.system + .home + .homePrograms + .flatpaks | length) == 0 then "\($h): -"
-        else "\($h):",
-          (.system[] | "  system   <- \(where)"),
-          (.homePrograms[] as $u | "  home     <- user \($u): programs.\($pkg).enable"),
-          ((.home - .homePrograms)[] | "  home     <- user \(.)"),
-          (.flatpaks[] | "  flatpak  <- \(.)")
-        end'
-    done
-    echo "files mentioning '$pkg':"
-    grep -rlw --include='*.nix' --exclude-dir=flake -- "$pkg" modules | sed 's/^/  /' || echo "  (none)"
-
 # Search nixpkgs (your pinned version) and Flathub: just search obsidian
 [group('look')]
 search term:
     @NIXPKGS_ALLOW_UNFREE=1 nix search --impure --inputs-from . nixpkgs {{ quote(term) }} 2> >(grep -v 'evaluation warning' >&2)
     @if command -v flatpak >/dev/null; then echo "--- Flathub"; flatpak search {{ quote(term) }}; fi
 
-# ---- argus -----------------------------------------------------------------
-
-# Run an Argus check-up now and show the report
-[group('argus')]
-checkup:
-    argus check --force && argus last
-
-# Work through the latest check-up report with the agent
-[group('argus')]
-review:
-    argus review
-
 # ---- create ----------------------------------------------------------------
 
-# New person: just new-user alice "Alice Smith"   (then import `alice` on a host)
+# New person: just new-user alice "Alice Smith"   (then add users.alice to a host)
 [group('create')]
 new-user name fullname=name:
     #!/usr/bin/env bash
@@ -94,79 +44,54 @@ new-user name fullname=name:
     name={{ quote(name) }}; full={{ quote(fullname) }}
     [[ "$name" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "invalid username: $name (lowercase, digits, - _)" >&2; exit 1; }
     [[ "$full" != *'"'* && "$full" != *'\'* ]] || { echo "full name can't contain \" or \\" >&2; exit 1; }
-    file="modules/users/$name.nix"
-    [[ ! -e "$file" && ! -e "modules/users/$name" ]] || { echo "$file already exists" >&2; exit 1; }
-    if grep -qE "^    $name = \"" modules/roles.nix; then echo "'$name' is already a role; pick another name" >&2; exit 1; fi
+    file="users/$name.nix"
+    [[ ! -e "$file" && ! -e "users/$name" ]] || { echo "$file already exists" >&2; exit 1; }
     cat > "$file" <<EOF
-    # $full. Import \`$name\` on a host to give them an account there.
-    { lib, config, ... }:
-    let
-      name = "$name";
-    in
+    # $full. A host that imports this file gets their account.
+    { pkgs, ... }:
     {
-      options.nixos.modules.\${name} = lib.mkOption {
-        type = lib.types.deferredModule;
-        description = "$full: account and own setup.";
-      };
-      options.homeManager.modules.\${name} = lib.mkOption {
-        type = lib.types.deferredModule;
-        description = "$full's Home Manager config.";
-      };
-
-      config.nixos.modules.\${name} = {
-        users.users.\${name} = {
-          isNormalUser = true;
-          description = "$full";
-          extraGroups = [ "networkmanager" ]; # + "wheel" for an admin
-          # openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA..." ];
-          initialPassword = "changeme"; # first boot only; then change it with passwd
-        };
-        home-manager.users.\${name}.imports = [ config.homeManager.modules.\${name} ];
+      users.users.$name = {
+        isNormalUser = true;
+        description = "$full";
+        extraGroups = [ "networkmanager" ]; # + "wheel" for an admin
+        # openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA..." ];
+        initialPassword = "changeme"; # first boot only; then change it with passwd
       };
 
       # Only for $full, on every host they're on.
-      config.homeManager.modules.\${name} =
-        { pkgs, ... }:
-        {
-          # home.packages = with pkgs; [ ];
-        };
+      home-manager.users.$name = {
+        home.packages = with pkgs; [ ];
+      };
     }
     EOF
-    just _created "$file" "add \`$name\` to a host's imports"
+    just _created "$file" "add users.$name to a host's imports"
 
-# New file in a role: just new-feature dev rust   (core, or a role in modules/roles.nix)
+# New role: just new-role music "Music production"   (then add it to hosts' imports)
 [group('create')]
-new-feature role name:
+new-role name description:
     #!/usr/bin/env bash
     set -euo pipefail
-    role={{ quote(role) }}; name={{ quote(name) }}
-    [[ "$role" =~ ^[a-z][a-z0-9-]*$ && "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "use lowercase names: just new-feature <role> <name>" >&2; exit 1; }
-    grep -qE "^    $role = \"" modules/roles.nix || { echo "no role '$role': add it to modules/roles.nix first" >&2; exit 1; }
-    if [[ "$role" == core ]]; then dir=modules/core; else dir="modules/$role"; fi
-    file="$dir/$name.nix"
+    name={{ quote(name) }}; desc={{ quote(description) }}
+    [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "use a lowercase name: just new-role <name> <description>" >&2; exit 1; }
+    file="roles/$name.nix"
     [[ ! -e "$file" ]] || { echo "$file already exists" >&2; exit 1; }
-    mkdir -p "$dir"
     cat > "$file" <<EOF
-    # $name: TODO one line on what this is.
+    # $desc.
+    { pkgs, ... }:
     {
       # System side: packages for everyone, services, firewall, groups.
-      nixos.modules.$role =
-        { pkgs, ... }:
-        {
-          environment.systemPackages = with pkgs; [
-          ];
-        };
+      environment.systemPackages = with pkgs; [
+      ];
 
-      # User side, for every user on a host with this role: programs.<app>, dotfiles.
-      # Delete if not needed.
-      homeManager.modules.$role =
-        { pkgs, ... }:
+      # Every user's side (programs.<app>, dotfiles). Delete if not needed.
+      home-manager.sharedModules = [
         {
           # programs.<app>.enable = true;
-        };
+        }
+      ];
     }
     EOF
-    just _created "$file" "hosts with \`$role\` get it; nothing else to wire up"
+    just _created "$file" "add $name to the imports of the hosts that should have it"
 
 # New host: just new-host laptop2   (then fill in hardware + disk)
 [group('create')]
@@ -175,37 +100,37 @@ new-host name:
     set -euo pipefail
     name={{ quote(name) }}
     [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "invalid hostname: $name (lowercase, digits, -)" >&2; exit 1; }
-    dir="modules/hosts/$name"
+    dir="hosts/$name"
     [[ ! -e "$dir" ]] || { echo "$dir already exists" >&2; exit 1; }
     mkdir -p "$dir"
     cat > "$dir/default.nix" <<EOF
     # $name: TODO what machine this is.
-    { config, ... }:
+    { roles, users, ... }:
     {
-      nixos.configurations.$name.module = {
-        imports =
-          with config.nixos.modules;
-          [
-            jsm # who uses it
-            productivity # what it is and what it's for (roles: modules/roles.nix)
-          ]
-          ++ [ ./_hardware.nix ];
+      imports = with roles; [
+        ./hardware.nix
 
-        # ---- host-specific settings ----------------------------------------
-        my.disk.device = "/dev/disk/by-id/TODO";
-      };
+        # what it is (roles/: laptop, framework, vm-guest, ...)
+
+        users.jsm
+
+        productivity
+      ];
+
+      my.disk.device = "/dev/disk/by-id/TODO";
     }
     EOF
-    cat > "$dir/_hardware.nix" <<EOF
+    cat > "$dir/hardware.nix" <<EOF
     # Replace with the relevant parts of, on the machine itself:
     #   nixos-generate-config --no-filesystems --show-hardware-config
     {
       hardware.enableRedistributableFirmware = true;
     }
     EOF
-    git add --intent-to-add "$dir/default.nix" "$dir/_hardware.nix"
-    echo "created $dir/default.nix and $dir/_hardware.nix"
-    echo "next: fill in _hardware.nix and my.disk.device, adjust imports, then: just diff $name"
+    git add --intent-to-add "$dir/default.nix" "$dir/hardware.nix"
+    echo "created $dir/default.nix and $dir/hardware.nix"
+    echo "next: add \"$name\" to the host list in flake.nix,"
+    echo "      fill in hardware.nix and my.disk.device, adjust imports, then: just diff $name"
 
 # (helper) stage a new file so the flake can see it, and say what's next
 _created file next:
@@ -220,58 +145,31 @@ _created file next:
 diff h=host:
     nh os build . --hostname {{ h }}
 
-# Build and activate this machine (now and on next boot)
+# Build and activate this machine (now and on next boot), passwordless
 [group('change')]
 switch:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if systemctl cat nixos-apply.service >/dev/null 2>&1; then
-      # Passwordless (Argus hosts): show what changes, then apply via nixos-apply.
-      nh os build .
-      echo "Applying..."
-      if systemctl start nixos-apply; then echo "Applied."; else
-        journalctl -u nixos-apply -n 40 --no-pager; exit 1; fi
-    else
-      nh os switch .
-    fi
+    nh os build .
+    @echo "Applying..."
+    @systemctl start nixos-apply && echo "Applied." || { journalctl -u nixos-apply -n 40 --no-pager; exit 1; }
 
-# Try this machine's config until the next reboot (passwordless on Argus hosts)
+# Try this machine's config until the next reboot (keep: switch, undo: revert)
 [group('change')]
 try:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if systemctl cat nixos-try.service >/dev/null 2>&1; then
-      nh os build .
-      echo "Trying (until the next reboot)..."
-      if systemctl start nixos-try; then
-        echo "Active until reboot. Keep it: just switch. Undo: just revert."
-      else
-        journalctl -u nixos-try -n 40 --no-pager; exit 1
-      fi
-    else
-      nh os test .
-    fi
+    nh os build .
+    @echo "Trying (until the next reboot)..."
+    @systemctl start nixos-try && echo "Active until reboot. Keep it: just switch. Undo: just revert." \
+      || { journalctl -u nixos-try -n 40 --no-pager; exit 1; }
 
-# Undo a tried change: back to the saved system (passwordless on Argus hosts)
+# Undo a tried change: back to the saved system
 [group('change')]
 revert:
-    #!/usr/bin/env bash
-    if systemctl cat nixos-revert.service >/dev/null 2>&1; then
-      systemctl start nixos-revert && echo "Reverted to the saved system."
-    else
-      sudo /nix/var/nix/profiles/system/bin/switch-to-configuration test
-    fi
+    systemctl start nixos-revert && echo "Reverted to the saved system."
 
-# Go back to the previous generation (passwordless on Argus hosts)
+# Go back to the previous generation
 [group('change')]
 [confirm('Switch back to the previous generation?')]
 rollback:
-    #!/usr/bin/env bash
-    if systemctl cat nixos-rollback.service >/dev/null 2>&1; then
-      systemctl start nixos-rollback && echo "Rolled back."
-    else
-      sudo nixos-rebuild switch --rollback
-    fi
+    systemctl start nixos-rollback && echo "Rolled back."
 
 # Update all flake inputs, then show what changed
 [group('change')]
@@ -323,7 +221,7 @@ enroll-tpm pin="":
     #!/usr/bin/env bash
     set -euo pipefail
     if ! bootctl status 2>/dev/null | grep -q 'Secure Boot: enabled'; then
-      echo "Turn on Secure Boot first (modules/secure-boot.nix): the TPM" >&2
+      echo "Turn on Secure Boot first (roles/secure-boot.nix): the TPM" >&2
       echo "binding relies on it to refuse unlocking for untrusted boots." >&2
       exit 1
     fi

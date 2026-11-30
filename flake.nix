@@ -1,37 +1,24 @@
 {
-  description = "jsm's machines: NixOS + Home Manager, dendritic layout";
+  description = "Jeff's machines: NixOS + Home Manager";
 
   inputs = {
-    # Two channels; each host picks one (`configurations.nixos.<host>.channel`,
-    # modules/flake/hosts.nix). Other inputs follow unstable: they only supply
-    # modules and a few tools, so that's fine for stable hosts too.
+    # Rolling, like Arch: usually days to a couple of weeks behind upstream.
+    # An update that fails to build changes nothing (base/updates).
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Bump both stable URLs at each release (YY.05 / YY.11; old one is
-    # supported ~1 month after the next is out).
-    nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-26.11";
-
-    # Flake plumbing: every file under ./modules is a flake-parts module.
-    flake-parts.url = "github:hercules-ci/flake-parts";
-    import-tree.url = "github:vic/import-tree";
-    # `nix fmt` / `just check`: nixfmt + statix + deadnix (modules/flake/systems.nix).
-    treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    home-manager-stable = {
-      # TODO: release-26.11 once Home Manager branches it (master is 26.11 until then).
-      url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "nixpkgs-stable";
-    };
     plasma-manager = {
       url = "github:nix-community/plasma-manager";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
+    };
+    # One color scheme for the terminal, editors and CLI tools (base/theme.nix).
+    stylix = {
+      url = "github:nix-community/stylix";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     disko = {
       url = "github:nix-community/disko";
@@ -45,35 +32,88 @@
       url = "github:nix-community/lanzaboote";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # One color scheme for kitty, Helix and CLI tools (features/desktop/theme.nix).
-    # Paired per channel like Home Manager (modules/flake/hosts.nix).
-    stylix = {
-      url = "github:nix-community/stylix";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.flake-parts.follows = "flake-parts";
-    };
-    stylix-stable = {
-      # TODO: release-26.11 once Stylix branches it (master until then).
-      url = "github:nix-community/stylix";
-      inputs.nixpkgs.follows = "nixpkgs-stable";
-      inputs.flake-parts.follows = "flake-parts";
-    };
     nixos-hardware.url = "github:NixOS/nixos-hardware";
     nix-flatpak.url = "github:gmodena/nix-flatpak";
     nix-index-database = {
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
     # Fast-moving AI CLIs (claude-code, codex, opencode, ...), updated daily.
     llm-agents.url = "github:numtide/llm-agents.nix";
+    # `nix fmt`: nixfmt + statix + deadnix (treefmt.nix).
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  # Every .nix file under ./modules is a flake-parts module, except files or
-  # folders starting with `_` and `*.pkg.nix` (packages, used via callPackage).
   outputs =
-    inputs:
-    inputs.flake-parts.lib.mkFlake { inherit inputs; } (
-      inputs.import-tree.filterNot (inputs.nixpkgs.lib.hasSuffix ".pkg.nix") ./modules
-    );
+    { self, nixpkgs, ... }@inputs:
+    let
+      inherit (nixpkgs) lib;
+
+      # Every file in a folder, by name: roles.laptop = ./roles/laptop.nix,
+      # users.jsm = ./users/jsm. Hosts import roles and users by these names.
+      byName =
+        dir:
+        lib.mapAttrs' (file: _: {
+          name = lib.removeSuffix ".nix" file;
+          value = dir + "/${file}";
+        }) (builtins.readDir dir);
+
+      # A host is base/ (what every machine gets) plus hosts/<name>/.
+      host =
+        name:
+        lib.nixosSystem {
+          specialArgs = {
+            inherit inputs;
+            roles = byName ./roles;
+            users = byName ./users;
+          };
+          modules = [
+            inputs.home-manager.nixosModules.home-manager
+            inputs.stylix.nixosModules.stylix
+            ./base
+            ./hosts/${name}
+            { networking.hostName = lib.mkDefault name; }
+          ];
+        };
+
+      pkgs = import nixpkgs {
+        system = "x86_64-linux";
+        config.allowUnfree = true;
+        overlays = [ (import ./packages) ];
+      };
+      treefmt = inputs.treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
+    in
+    {
+      nixosConfigurations = lib.genAttrs [
+        "fw13" # Framework 13, daily driver
+        "fwdesktop" # Framework Desktop: local LLMs, games
+        "family" # the family PC
+        "vm" # test bed
+      ] host;
+
+      # Software nixpkgs doesn't have (packages/): `nix build .#vocalinux`.
+      packages.x86_64-linux = {
+        inherit (pkgs) vocalinux brother-ql1100 wait-for-repo;
+      };
+
+      formatter.x86_64-linux = treefmt.config.build.wrapper;
+      checks.x86_64-linux.formatting = treefmt.config.build.check self;
+
+      # `nix develop` (or direnv) in this repo: the tools to manage it.
+      devShells.x86_64-linux.default = pkgs.mkShell {
+        packages = with pkgs; [
+          just # task runner (./justfile)
+          nh # nixos-rebuild with readable diffs
+          nvd # diff two system generations
+          jq
+          sops # edit encrypted secrets
+          age
+          ssh-to-age # turn SSH host keys into age keys for sops
+          nixd # Nix language server
+        ];
+      };
+    };
 }

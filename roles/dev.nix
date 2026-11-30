@@ -1,0 +1,161 @@
+# Software development: editors, toolchains, containers, VMs.
+#
+# Per-project tools belong in the project's own flake devShell, loaded by
+# direnv (`use flake` in .envrc); see README "Dev projects". Libraries and
+# headers (the Fedora -devel packages) go there too, not here.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  everyone = lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
+in
+{
+  # ---- Editors ----------------------------------------------------------------
+
+  # GUI editors and IDEs manage their own settings; Nix only installs them.
+  environment.systemPackages = with pkgs; [
+    zed-editor # settings: config/zed (writable, below)
+    vscodium # replaces Arch's `code` (Code - OSS); same ~/.vscode-oss extensions dir
+    kdePackages.kate
+    # JetBrains IDEs straight from nixpkgs (no Toolbox): updated with the
+    # system, settings/plugins in ~/.config/JetBrains/<IDE><version> as usual.
+    jetbrains.idea
+    jetbrains.pycharm
+    jetbrains.datagrip
+    podman-compose
+  ];
+
+  home-manager.sharedModules = [
+    {
+      my.mutableConfig.zed = "config/zed";
+
+      # Neovim + LazyVim: Nix provides Neovim and the tools LazyVim shells out
+      # to; the Lua config stays Lua, in config/nvim, writable (lazy-lock.json
+      # updates). Mason's prebuilt LSPs run thanks to nix-ld (below).
+      my.mutableConfig.nvim = "config/nvim";
+      home.packages = with pkgs; [
+        neovim
+        gcc
+        gnumake
+        tree-sitter
+        nodejs
+        unzip
+        lua-language-server
+        stylua
+
+        # Global dev tools
+        uv
+        pnpm
+        clojure
+        babashka
+        godot
+      ];
+
+      # Helix, from ~/.dotfiles/helix. Colors: base/theme.nix.
+      programs.helix = {
+        enable = true;
+        extraPackages = with pkgs; [
+          nixd
+          nixfmt
+          bash-language-server
+          marksman
+        ];
+        settings.editor = {
+          line-number = "relative";
+          auto-save = {
+            focus-lost = true;
+            after-delay = {
+              enable = true;
+              timeout = 300000;
+            };
+          };
+          statusline = {
+            left = [
+              "mode"
+              "spinner"
+              "version-control"
+              "spacer"
+              "separator"
+              "file-name"
+              "read-only-indicator"
+              "file-modification-indicator"
+            ];
+            center = [ ];
+            right = [
+              "diagnostics"
+              "workspace-diagnostics"
+              "position"
+              "total-line-numbers"
+              "position-percentage"
+              "file-encoding"
+              "file-line-ending"
+              "file-type"
+              "register"
+              "selections"
+            ];
+            separator = "│";
+          };
+        };
+      };
+
+      # GitHub CLI. `gh auth login` once per machine; git then uses that login
+      # for github.com over HTTPS (credential helper), so push/pull just work.
+      programs.gh = {
+        enable = true;
+        gitCredentialHelper.enable = true;
+        settings.git_protocol = "https";
+      };
+
+      programs.mise = {
+        enable = true;
+        enableZshIntegration = true;
+      };
+    }
+  ];
+
+  # Prebuilt Linux binaries run as on any distro (Mason LSPs, uv-managed
+  # Pythons, mise downloads, release tarballs); without it they fail with
+  # "No such file or directory" on ld-linux.
+  programs.nix-ld.enable = true;
+
+  # ---- Containers -------------------------------------------------------------
+
+  # Rootless podman, with a `docker` alias for tools that expect it.
+  virtualisation.podman = {
+    enable = true;
+    dockerCompat = true;
+    defaultNetwork.settings.dns_enabled = true;
+  };
+  users.groups.podman.members = everyone;
+
+  # Rootless podman keeps images per user, which podman's own autoPrune
+  # (root only) never sees. Weekly, each user drops dangling images (old
+  # layers left behind by rebuilds/pulls). Tagged images and containers stay.
+  systemd.user.services.podman-image-prune = {
+    description = "Remove dangling podman images";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.podman}/bin/podman image prune --force";
+    };
+  };
+  systemd.user.timers.podman-image-prune = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "weekly";
+      Persistent = true;
+    };
+  };
+
+  # ---- Virtual machines -------------------------------------------------------
+
+  # libvirt + virt-manager (where the `vm` host gets installed for testing).
+  virtualisation.libvirtd = {
+    enable = true;
+    qemu.swtpm.enable = true; # TPM for Windows 11 / Secure Boot guests
+  };
+  programs.virt-manager.enable = true;
+  users.groups.libvirtd.members = everyone;
+}

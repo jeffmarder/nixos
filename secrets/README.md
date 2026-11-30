@@ -19,11 +19,11 @@ secret the config declares must exist in the file, or the build fails.
 controld-dns: 76.76.2.22#<resolver-id>.dns.controld.com   # from the old ~/.zshrc
 github-token: github_pat_...   # read-only, this repo only: automatic updates
 wifi:
-  home: <wifi password>        # one key per network in modules/users/jsm/wifi.nix
+  home: <wifi password>        # one key per network in users/jsm/network.nix
 ```
 
-Add matching entries to `my.wifi.networks` in `modules/users/jsm/wifi.nix`
-(short name = key under `wifi:`).
+Add matching entries to `networks` in `users/jsm/network.nix`
+(name = key under `wifi:`).
 
 ## Adding a host
 
@@ -42,7 +42,7 @@ installer before `nixos-install` and rekey with it:
 ssh-keygen -t ed25519 -N "" -f /mnt/etc/ssh/ssh_host_ed25519_key
 ```
 
-## Using a secret in a feature
+## Using a secret in a module
 
 ```nix
 sops.secrets.borg-passphrase = { };                 # key in common.yaml
