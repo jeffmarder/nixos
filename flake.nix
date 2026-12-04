@@ -106,6 +106,20 @@
           wait-for-repo
           rewind
           ;
+        # Installer ISO (installer/): installer/build-iso.sh or `just iso`. Holds no secrets; never
+        # publish it anyway (it's a snapshot of the private repo).
+        installer-iso =
+          (lib.nixosSystem {
+            specialArgs = { inherit inputs; };
+            modules = [ ./installer ];
+          }).config.system.build.isoImage;
+      };
+
+      # `just show|compare|has`: what is on each machine, as text (inventory.nix).
+      inventory = import ./inventory.nix {
+        inherit lib;
+        hosts = self.nixosConfigurations;
+        src = self;
       };
 
       formatter.x86_64-linux = treefmt.config.build.wrapper;

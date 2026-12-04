@@ -61,6 +61,8 @@ roles/             one file per role
 users/             people: jsm/ (me, my whole setup), guest.nix (template)
 hosts/<name>/      default.nix (the machine) + hardware.nix
 packages/          software nixpkgs doesn't have or needs fixing (an overlay: pkgs.<name>)
+inventory.nix      what's on each machine as text: just show / compare / has
+installer/         the installer ISO: build-iso.sh -> iso/ (git-ignored), install-host
 config/            writable app configs, symlinked into ~/.config (nvim, zed)
 secrets/           sops-encrypted secrets (see secrets/README.md)
 justfile           everyday commands
@@ -127,9 +129,13 @@ the hosts they use.
   are reapplied on every switch; anything else you change in System Settings
   sticks. The panel layout is the exception: it's rebuilt from the
   declaration when that changes.
-- **Writable, tracked in git**: apps that rewrite their own config.
-  `my.mutableConfig.<dir> = "config/<dir>"` symlinks `~/.config/<dir>` into this
-  repo. Edits show up in `git status` (`just drift`): commit or revert. nvim, zed.
+- **Writable, tracked in git** (nvim, zed): apps that change their own
+  settings. Their `~/.config/<app>` folder is a link to `config/<app>` in this
+  repo, so the app saves its settings straight into the repo; `just drift`
+  shows what it changed: commit to keep it everywhere, `git checkout` to undo.
+  To add an app: copy its `~/.config/<app>` folder to `config/<app>`, then add
+  `my.mutableConfig.<app> = "config/<app>";` in the file that installs it
+  (see `roles/dev.nix`).
 - **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
 
 **Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf, lazygit and the
@@ -151,6 +157,15 @@ just update          # bump all inputs (nixpkgs etc.), show diff, then `just swi
 just update-status   # automatic updates: last run, restart pending?, next run
 just deploy fwdesktop # switch another machine over SSH (it builds; asks for its sudo password)
 just vm fw13         # boot any host's config in a throwaway VM
+```
+
+What's on a machine, without reading Nix (computed from its real config, `inventory.nix`):
+
+```sh
+just show fw13            # accounts, open ports, services, apps, Flatpaks, packages, per person
+just compare fw13 vm      # only the differences between two machines
+just has steam            # which machines have it, and which file adds it
+just why services.openssh.enable   # which files set an option, and its final value
 ```
 
 switch/try/revert/rollback need no password for an admin at the keyboard
@@ -313,24 +328,49 @@ What protects what, so the trade-offs are choices, not accidents:
 
 ## Installing
 
-How it works: boot the NixOS installer but **don't use its installer**. From a
-terminal, with this repo in hand:
+How it works: boot this repo's installer ISO and run `sudo install-host`. It
+asks which host this machine is, then:
 
 1. **disko** reads the host's disk layout from this flake
-   (`base/disk.nix`), then wipes, partitions, formats and mounts
-   the disk at `/mnt`. This replaces the installer's partitioning step.
+   (`base/disk.nix`), then wipes, partitions, encrypts, formats and mounts
+   the disk at `/mnt`.
 2. **nixos-install** builds the host's whole config (system + Home Manager)
    onto `/mnt`, including the bootloader.
 3. Reboot into the finished system. Nothing is configured by hand afterwards.
 
-Flakes only see files git tracks: commit (or at least `git add -A`) before
-using the repo anywhere.
+### The installer ISO
+
+```sh
+installer/build-iso.sh       # or: just iso. Writes iso/nixos-installer-<commit>.iso
+```
+
+- `iso/` is git-ignored. The ISO holds a copy of this repo (tracked files
+  only; secrets stay encrypted) and my public SSH key: nothing secret, but
+  it's a snapshot of a private repo, so **don't publish it**.
+- Works with Nix or, without it (Gentoo, Arch), with podman.
+- It carries the repo as it was when built. Rebuild it to install newer
+  config, or edit the copy on the running stick (`/tmp/nixos`) before
+  installing.
+- Write it to a USB stick with ISO Image Writer (erases the stick).
+
+On the stick: connect (Wi-Fi: `nmtui`), then `sudo install-host`. It lists
+the hosts, shows the disk it will erase, and wants the host name typed to go
+ahead; disko asks for the disk passphrase (what you type at every boot).
+To drive it from another machine instead: `ssh nixos@<address>` (my key works).
+
+If the install stops partway (download error, power), fix the cause and
+resume without wiping:
+
+```sh
+sudo disko --mode mount --flake path:/tmp/nixos#<host>
+sudo nixos-install --flake path:/tmp/nixos#<host> --no-root-passwd
+```
 
 ### Trying it in a VM (host `vm`)
 
 **1. Create the VM** (virt-manager on the current machine):
 
-- New VM → local install media → the NixOS ISO (graphical or minimal).
+- New VM → local install media → the installer ISO (`iso/`).
 - Memory 8192 MB, 4 CPUs. Disk: **80 GB**, the config expects it at `/dev/vda`.
 - Tick **Customize configuration before install**, then:
   - Overview → Firmware: **UEFI** (the plain `OVMF_CODE` one, *not* `secboot`;
@@ -340,66 +380,23 @@ using the repo anywhere.
     for smoother Plasma.
 - Begin installation.
 
-**2. In the live system**, open a terminal (on the graphical ISO, close the
-installer window if it opens):
+**2. Install**: `sudo install-host`, pick `vm`, then `sudo poweroff`.
 
-```sh
-passwd                       # set a password for the `nixos` user (for SSH)
-sudo systemctl start sshd
-ip -4 addr                   # note the 192.168.122.x address
-lsblk                        # confirm the disk is vda
-```
-
-**3. Get the repo** (it's on GitHub: `jeffmarder/nixos`):
-
-```sh
-git clone https://github.com/jeffmarder/nixos ~/nixos
-```
-
-If the repo is private, either sign in first (`nix-shell -p gh`, then
-`gh auth login`, then `gh repo clone jeffmarder/nixos ~/nixos`), or copy it
-from another machine over SSH: `scp -r ~/nixos nixos@192.168.122.x:`.
-
-**4. Partition and install**, back in the VM:
-
-```sh
-cd ~/nixos
-export NIX_CONFIG="experimental-features = nix-command flakes"
-# wipes /dev/vda, creates ESP + btrfs subvolumes, mounts them at /mnt
-sudo --preserve-env=NIX_CONFIG nix run github:nix-community/disko/latest -- \
-  --mode destroy,format,mount --flake .#vm
-findmnt -R /mnt              # optional: see what disko mounted
-# builds and installs everything (several GB of downloads; takes a while)
-sudo nixos-install --flake .#vm --no-root-passwd \
-  --option extra-substituters https://cache.numtide.com \
-  --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-sudo poweroff
-```
-
-- `--no-root-passwd`: root has no password; `jsm` is an admin and uses sudo.
-- The `--option` lines add numtide's binary cache. The installed system has it
-  configured (`roles/ai.nix`), but the installer doesn't, and
-  without it the AI tools get built from source, which can fail when an
-  upstream download server refuses connections.
-- If the install stops partway, fix the problem and run the same
-  `nixos-install` again: it resumes. After a reboot of the live system,
-  remount first with disko's `--mode mount` (mounts only, doesn't wipe).
-
-**5. First boot**: remove the ISO (VM details → SATA CDROM → disconnect), start
+**3. First boot**: remove the ISO (VM details → SATA CDROM → disconnect), start
 the VM, and log in as `jsm` with password `changeme`. Then:
 
 ```sh
 passwd                       # pick a real password
 ```
 
-**6. Put the repo where the config expects it**: `~/nixos` (`my.flakePath`,
+**4. Put the repo where the config expects it**: `~/nixos` (`my.flakePath`,
 used by `nh`, automatic updates and the writable nvim/zed configs):
 
 ```sh
-git clone https://github.com/jeffmarder/nixos ~/nixos   # (or gh repo clone, if private)
+git clone https://github.com/jeffmarder/nixos ~/nixos   # private: gh auth login, then gh repo clone
 ```
 
-**7. Look around and make a change**, in the VM:
+**5. Look around and make a change**, in the VM:
 
 ```sh
 cd ~/nixos
@@ -417,15 +414,14 @@ key (`secrets/README.md`); try `secure-boot` with the `secboot` firmware.
 
 Same flow, booted from a USB stick, with these differences:
 
-- Before step 4: on a machine with more than one disk slot, set
-  `my.disk.device` to its `/dev/disk/by-id/...` path (`ls -l /dev/disk/by-id/`;
-  fw13 has one slot and keeps `/dev/nvme0n1`), and paste the useful parts of
+- A new machine, or one with more than one disk slot: before
+  `install-host`, set `my.disk.device` to its `/dev/disk/by-id/...` path
+  (`ls -l /dev/disk/by-id/`; fw13 has one slot and keeps `/dev/nvme0n1`), and
+  paste the useful parts of
   `nixos-generate-config --no-filesystems --show-hardware-config` into the
-  host's `hardware.nix`. Commit those.
-- disko will ask for the LUKS passphrase (that's the disk encryption password
-  you type at boot until TPM2 unlock is set up).
-- Wi-Fi: connect by hand in the installer, and again on first boot (or
-  tether a phone over USB).
+  host's `hardware.nix`: in the repo before building the ISO, or in
+  `/tmp/nixos` on the stick (then copy them back into the repo and commit;
+  the stick forgets them).
 - Back up the old system first: disko destroys the disk.
 - After first boot: copy `~/.ssh` (my keys, incl. the one rsync.net/Vorta
   uses) to the new machine, then `just register-host`: the machine can read

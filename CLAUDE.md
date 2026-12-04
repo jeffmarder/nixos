@@ -51,8 +51,10 @@ anything repo-specific.
   read-only; change; create; tools; encryption). Add `[confirm(...)]` to
   anything with real consequences.
 - Say no to extras: a menu, a dashboard, a helper tool or a second way to do
-  something needs Jeff's explicit ask. He removed `sys`, the inventory
-  tooling, Argus and the second channel (2026-11-29).
+  something needs Jeff's explicit ask. He removed `sys` and Argus
+  (2026-11-29). He asked for back (2026-12-03): the inventory, as plain
+  text (`just show|compare|has`, `inventory.nix`), and a second channel
+  (stable 26.11 + `pkgs.unstable`).
 
 ## Checking a change
 
@@ -85,6 +87,9 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 
 ## Preferences
 
+- Jeff doesn't want to read or write Nix. Answer "what's on X / how is X
+  set up" from `just show|compare|has|why`, in plain words; don't send him
+  into .nix files. Explain any repo mechanism by what it does for him.
 - Commit and push only when asked. End commit messages with the
   Co-Authored-By trailer.
   If a push is rejected, `git pull --rebase` (Jeff also pushes from the VM),
@@ -191,5 +196,12 @@ read/build/revert; always ask for try, apply, rollback, commit, push, sudo,
   it gets a wrong answer without failing: `kbuildsycoca6` silently dropped
   apps with `TryExec` (kitty), so pins went generic after every switch.
   Give such steps the session's PATH (see `rebuildSycoca` in `base/desktop.nix`).
+- `nix flake check --no-build` doesn't fully evaluate hosts (it only sees
+  that each toplevel is a derivation): a broken `.override` inside a service
+  passed it. Force everything with `nix eval --raw
+  .#nixosConfigurations.<h>.config.system.build.toplevel.drvPath`.
+- Overriding a nixpkgs package that a NixOS module calls `.override` on:
+  use `prev.<pkg>.overrideAttrs` in the overlay, not a `callPackage`
+  wrapper, or the module's override hits the wrapper (fw-fanctrl).
 - Don't take package metadata on trust: the Vocalinux "Flatpak" didn't exist
   and Brother re-packed the QL-1100 RPM; verify sources and hashes.

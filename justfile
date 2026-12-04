@@ -11,6 +11,30 @@ default:
 
 # ---- understand ------------------------------------------------------------
 
+# Everything on a machine, from its real config: just show fw13
+[group('look')]
+show h=host:
+    @nix eval --raw {{ quote(".#inventory.show." + h) }}
+
+# How two machines differ: just compare fw13 fwdesktop
+[group('look')]
+compare a b=host:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    a={{ quote(a) }}; b={{ quote(b) }}
+    la=$(nix eval --raw ".#inventory.list.$a" | sort); lb=$(nix eval --raw ".#inventory.list.$b" | sort)
+    echo "Only on $a:"; comm -23 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
+    echo; echo "Only on $b:"; comm -13 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
+
+# Which machines have a program, and which file adds it: just has rewind
+[group('look')]
+has pkg:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pkg={{ quote(pkg) }}
+    [[ "$pkg" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "not a package name: $pkg" >&2; exit 1; }
+    nix eval --raw .#inventory.has --apply "f: f \"$pkg\""
+
 # Which files set an option, and its final value: just why services.openssh.enable
 [group('look')]
 why option h=host:
@@ -206,6 +230,11 @@ deploy h:
 vm h="vm":
     nixos-rebuild build-vm --flake {{ quote(".#" + h) }}
     {{ quote("./result/bin/run-" + h + "-vm") }}
+
+# Build the installer ISO into iso/ (git-ignored): boot it, then `sudo install-host`
+[group('create')]
+iso:
+    installer/build-iso.sh
 
 # ---- disk encryption -------------------------------------------------------
 
