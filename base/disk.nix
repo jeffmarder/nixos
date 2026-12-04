@@ -11,6 +11,7 @@
 {
   config,
   lib,
+  pkgs,
   inputs,
   ...
 }:
@@ -110,5 +111,13 @@ in
       TIMELINE_LIMIT_MONTHLY = "3";
       TIMELINE_LIMIT_YEARLY = "0";
     };
+
+    # Rewind (packages/rewind.nix): browse and restore earlier versions of
+    # files from these snapshots, from the app menu or Dolphin's right-click
+    # menu. Its helper is started by the system bus when Rewind asks.
+    environment.systemPackages = [ pkgs.rewind ];
+    services.dbus.packages = [ pkgs.rewind ]; # helper's bus policy + activation
+    systemd.packages = [ pkgs.rewind ]; # rewind-helper.service
+    environment.pathsToLink = [ "/share/kio" ]; # Dolphin service menus
   };
 }

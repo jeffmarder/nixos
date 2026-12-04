@@ -100,7 +100,12 @@
 
       # Software nixpkgs doesn't have (packages/): `nix build .#vocalinux`.
       packages.x86_64-linux = {
-        inherit (pkgs) vocalinux brother-ql1100 wait-for-repo;
+        inherit (pkgs)
+          vocalinux
+          brother-ql1100
+          wait-for-repo
+          rewind
+          ;
       };
 
       formatter.x86_64-linux = treefmt.config.build.wrapper;

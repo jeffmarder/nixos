@@ -158,6 +158,11 @@ switch/try/revert/rollback need no password for an admin at the keyboard
 Rolling back also works from the boot menu: pick an older generation.
 Bare `just` lists every recipe.
 
+Lost or broke a file in your home folder? Snapper snapshots `/home` hourly
+(kept: 10 hourly, 7 daily, 4 weekly, 3 monthly); **Rewind** (app menu, or
+right-click a file or folder in Dolphin) browses those versions and restores
+one. My own app, packaged in `packages/rewind.nix`.
+
 ### Automatic updates
 
 Every machine updates itself like a Chromebook (`base/updates`).

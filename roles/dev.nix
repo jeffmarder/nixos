@@ -29,6 +29,8 @@ in
     jetbrains.pycharm
     jetbrains.datagrip
     podman-compose
+    distrobox # other distros' userlands as containers, integrated with the desktop
+    skopeo # inspect and copy container images without pulling them
   ];
 
   home-manager.sharedModules = [

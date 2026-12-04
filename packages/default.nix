@@ -5,4 +5,6 @@ final: prev: {
   brother-ql1100 = final.callPackage ./brother-ql1100.nix { };
   wait-for-repo = final.callPackage ./wait-for-repo.nix { };
   btrfs-assistant = final.callPackage ./btrfs-assistant.nix { inherit (prev) btrfs-assistant; };
+  fw-fanctrl = prev.fw-fanctrl.overrideAttrs (import ./fw-fanctrl.nix);
+  rewind = final.callPackage ./rewind.nix { };
 }
