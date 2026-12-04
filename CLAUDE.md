@@ -14,7 +14,8 @@ anything repo-specific.
   (added by `flake.nix`; `base/default.nix` lists its files). A role is one
   file in `roles/`. A user is `users/<name>.nix` or `users/<name>/`. A host is
   `hosts/<name>/default.nix` + `hardware.nix`, and a line in the host list in
-  `flake.nix`. Every host runs the same nixpkgs (unstable).
+  `flake.nix`. Every host runs the same nixpkgs (stable, 26.11);
+  a package wanted newer is `pkgs.unstable.<name>`.
 - A host imports roles and users by name, `imports = with roles; [ laptop
   dev users.jsm ]` (`flake.nix` passes `roles` and `users`: every file in
   those folders), ordered what it is / who uses it / what it's for, and adds

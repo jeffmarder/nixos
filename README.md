@@ -94,8 +94,9 @@ settings as environment variables.
   `home-manager.users.<name>` reaches one person.
 - **flake.nix** builds each host from `base/` + `hosts/<name>/` and passes
   every module `inputs`, `roles` and `users` (`{ inputs, roles, ... }:`). Every host runs the same
-  nixpkgs: unstable, rolling like Arch (usually days to a couple of weeks
-  behind upstream).
+  nixpkgs: stable NixOS (26.11; security and bug fixes, a new release
+  every May and November). A package wanted newer comes from unstable:
+  `pkgs.unstable.<name>` instead of `pkgs.<name>`.
 
 ## Users
 
@@ -429,7 +430,7 @@ Same flow, booted from a USB stick, with these differences:
 
 ## Open TODOs
 
-- [ ] Home Manager and Stylix master still say 26.11 while nixpkgs unstable is 27.05, so every host warns about mismatched versions (expected; goes away when they move to 27.05, seen 2026-11-28; Home Manager master still 26.11 on 2026-11-29)
+- [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix), `just update`, build, try
 - [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)
 - [x] Wi-Fi: Lucky and TCC (WPA3) declared in `users/jsm/network.nix`, both via ControlD; passwords in secrets (2026-11-29)
 - [ ] Secrets: decide whether account passwords move into sops (then `passwd` changes get reset on switch)

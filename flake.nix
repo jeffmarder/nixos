@@ -2,12 +2,16 @@
   description = "Jeff's machines: NixOS + Home Manager";
 
   inputs = {
-    # Rolling, like Arch: usually days to a couple of weeks behind upstream.
-    # An update that fails to build changes nothing (base/updates).
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Stable NixOS: security and bug fixes only, a new release every May and
+    # November (change the three 26.11s below together). An update that fails
+    # to build changes nothing (base/updates).
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Rolling, like Arch: for the few packages wanted newer, as
+    # pkgs.unstable.<name> (base/nix.nix).
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     home-manager = {
-      url = "github:nix-community/home-manager";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     plasma-manager = {
@@ -17,7 +21,7 @@
     };
     # One color scheme for the terminal, editors and CLI tools (base/theme.nix).
     stylix = {
-      url = "github:nix-community/stylix";
+      url = "github:nix-community/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     disko = {

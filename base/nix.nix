@@ -1,5 +1,10 @@
-# Nix itself: flakes, unfree packages, `nh`, and where this repo lives.
-{ config, lib, ... }:
+# Nix itself: flakes, unfree packages, pkgs.unstable, `nh`, and where this repo lives.
+{
+  config,
+  lib,
+  inputs,
+  ...
+}:
 {
   options.my.flakePath = lib.mkOption {
     type = lib.types.str;
@@ -11,7 +16,17 @@
     nixpkgs = {
       hostPlatform = lib.mkDefault "x86_64-linux";
       config.allowUnfree = true;
-      overlays = [ (import ../packages) ]; # pkgs.vocalinux, pkgs.wait-for-repo, ...
+      overlays = [
+        (import ../packages) # pkgs.vocalinux, pkgs.wait-for-repo, ...
+        # The system is stable (26.11); pkgs.unstable.<name> is the same
+        # package from nixos-unstable, for the few that should be newer.
+        (final: _: {
+          unstable = import inputs.nixpkgs-unstable {
+            inherit (final.stdenv.hostPlatform) system;
+            config.allowUnfree = true;
+          };
+        })
+      ];
     };
 
     nix.settings = {
