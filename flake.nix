@@ -133,7 +133,7 @@
           }).config.system.build.isoImage;
       };
 
-      # `just show|compare|has`: what is on each machine, as text or structured sections (inventory.nix).
+      # `just show|compare|has`: what is on each machine, as text (inventory.nix).
       inventory = import ./inventory.nix {
         inherit lib;
         hosts = self.nixosConfigurations;
@@ -147,7 +147,6 @@
         published-updates = import ./base/updates/test.nix {
           inherit pkgs;
           justfile = ./justfile;
-          inventory = ./lib/inventory.py;
         };
       };
 
@@ -158,7 +157,6 @@
           nh # nixos-rebuild with readable diffs
           nvd # diff two system generations
           jq
-          python3
           sops # edit encrypted secrets
           age
           ssh-to-age # turn SSH host keys into age keys for sops

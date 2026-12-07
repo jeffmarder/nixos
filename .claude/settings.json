@@ -64,7 +64,6 @@
       "Bash(just switch:*)",
       "Bash(just rollback:*)",
       "Bash(just publish:*)",
-      "Bash(just publish-continue:*)",
       "Bash(just refresh:*)",
       "Bash(just deploy:*)",
       "Bash(just update:*)"

@@ -4,7 +4,6 @@
 # direnv (`use flake` in .envrc); see README "Dev projects". Libraries and
 # headers (the Fedora -devel packages) go there too, not here.
 {
-  inputs,
   readPackages,
   config,
   lib,
@@ -23,11 +22,6 @@ in
 
   # GUI editors and IDEs manage their own settings; Nix only installs them.
   environment.systemPackages = readPackages pkgs ./dev.packages;
-
-  # Immutable baseline for explicit delivery to the writable checkout.
-  environment.etc."nixos-preferences/zed/settings.json".text = builtins.readFile (
-    inputs.self + "/config/zed/settings.json"
-  );
 
   home-manager.sharedModules = [
     {

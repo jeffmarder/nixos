@@ -2,7 +2,6 @@
 {
   pkgs,
   justfile,
-  inventory,
 }:
 pkgs.testers.runNixOSTest {
   name = "published-updates";
@@ -40,10 +39,8 @@ pkgs.testers.runNixOSTest {
       pkgs.git
       pkgs.nvd
       pkgs.just
-      pkgs.python3
     ];
     environment.etc."fixture/justfile".source = justfile;
-    environment.etc."fixture/inventory.py".source = inventory;
     environment.etc."fixture/preview.sh".source = ./preview.sh;
     environment.etc."fixture/setup.sh".source = ./test-setup.sh;
   };

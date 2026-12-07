@@ -1,15 +1,19 @@
-# Nightly updates fetch only refs/heads/published. Try/Switch build as the
-# caller and pass the previewed store basename as the systemd unit instance.
+# How the system changes (README "Automatic updates", "Publish a change").
 #
-# Consumers read the public repository over HTTPS. Point its published
-# branch at a reviewed commit. An SSH override needs a read-only key and
-# verified known_hosts in the nixos-updater account.
-# A missing ref, credential or committed lockfile fails the update. Nothing
-# in the nightly service reads ~/nixos. Logs: journalctl -u auto-upgrade.
+# Nightly (auto-upgrade): fetch the `published` branch from GitHub, build it
+# with its own flake.lock as the unprivileged nixos-updater user, and make it
+# the system for the *next boot*. A failed fetch or build changes nothing.
+# Nothing here reads ~/nixos. Logs: journalctl -u auto-upgrade;
+# /var/lib/auto-upgrade/changes.txt, warnings.txt: what the last update
+# changed and what its build warned about.
 #
-# For the initial upgrade from the old fixed-name units, use the installed
-# generation's activation procedure. The preview recipes need the new
-# template units to be installed. Then use just try|switch|revert|update.
+# On demand (just try|switch|revert|rollback): you build ~/nixos as yourself
+# (preview.sh), and these units only activate that finished store path as
+# root (activate.sh). A polkit rule lets admins at the keyboard start exactly
+# these units without a password. One lock keeps them and the nightly run
+# from overlapping.
+#
+# Getting commits onto `published`: publish.sh (just publish, just refresh).
 {
   config,
   lib,
@@ -50,10 +54,7 @@ let
       pkgs.git
       pkgs.openssh
       pkgs.coreutils
-      pkgs.gawk
       pkgs.gnugrep
-      pkgs.python3
-      pkgs.util-linux
     ];
     text = builtins.readFile ./publish.sh;
   };

@@ -11,15 +11,20 @@ default:
 
 # ---- understand ------------------------------------------------------------
 
-# Declared inventory for one host, optionally as JSON
+# What's on a machine: accounts, open ports, services, apps, per person
 [group('look')]
-show h=host format="":
-    @python3 lib/inventory.py show {{ quote(h) }} {{ quote(format) }}
+show h=host:
+    @nix eval --raw {{ quote(".#inventory.show." + h) }}
 
-# Differences in declared inventory between two hosts, optionally as JSON
+# Only the differences between two machines: just compare fw13 vm
 [group('look')]
-compare a b=host format="":
-    @python3 lib/inventory.py compare {{ quote(a) }} {{ quote(b) }} {{ quote(format) }}
+compare a b=host:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    a={{ quote(a) }}; b={{ quote(b) }}
+    la=$(nix eval --raw ".#inventory.list.$a" | sort); lb=$(nix eval --raw ".#inventory.list.$b" | sort)
+    echo "Only on $a:"; comm -23 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
+    echo; echo "Only on $b:"; comm -13 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
 
 # Which machines have a program, and which file adds it: just has rewind
 [group('look')]
@@ -45,32 +50,7 @@ repl h=host:
 # Uncommitted changes apps made to their writable configs in ./config
 [group('look')]
 drift:
-    @git status --short config/
-    @git diff --stat HEAD -- config/
-    @if test -f /etc/nixos-preferences/zed/settings.json; then diff -q /etc/nixos-preferences/zed/settings.json config/zed/settings.json || test "$?" = 1; fi
-
-# Select tracked Zed preference hunks to stage
-[group('change')]
-adopt app:
-    @test {{ quote(app) }} = zed || { echo "Supported writable preference: zed" >&2; exit 2; }
-    python3 lib/preferences.py adopt
-
-# Deliver the running system's Zed settings, deferring competing edits by default
-[group('change')]
-sync-zed choice="later":
-    python3 lib/preferences.py {{ quote(choice) }}
-
-# Capture supported KDE preferences from this account
-[group('change')]
-capture app:
-    @test {{ quote(app) }} = plasma || { echo "Supported capture: plasma" >&2; exit 2; }
-    bash users/jsm/capture-plasma.sh
-
-# Adopt an installed stable Flathub app or a bare uv tool into one scope
-[group('change')]
-adopt-tool kind name scope:
-    python3 lib/adopt-tool.py {{ quote(kind) }} {{ quote(name) }} {{ quote(scope) }}
-
+    @git status --short config/ && git diff --stat config/
 
 # Search nixpkgs (your pinned version) and Flathub: just search obsidian
 [group('look')]
@@ -191,34 +171,14 @@ add name scope:
 remove name scope:
     bash lib/edit-packages.sh remove {{ quote(name) }} {{ quote(scope) }}
 
-# Integrate committed HEAD, validate every host, optionally build one, then confirm publication
+# Send the last commit to every machine (checks all hosts first): just publish [host-to-build]
 [group('change')]
 publish build_host="":
     bash base/updates/publish.sh publish {{ quote(build_host) }}
 
-# Set a pending publication aside, preserving its entire worktree
+# Update nixpkgs and the other inputs, check every host, publish (fwdesktop does this weekly)
 [group('change')]
-publish-defer:
-    bash base/updates/publish.sh defer
-
-# List deferred candidates, or restore one for review
-[group('change')]
-publish-resume id="":
-    bash base/updates/publish.sh resume {{ quote(id) }}
-
-# Revalidate the current candidate after resolving a conflict
-[group('change')]
-publish-continue build_host="":
-    bash base/updates/publish.sh continue {{ quote(build_host) }}
-
-# Resolve one publication conflict, or defer it and keep both versions
-[group('change')]
-resolve path choice:
-    bash base/updates/publish.sh resolve {{ quote(path) }} {{ quote(choice) }}
-
-# Refresh only published inputs in an isolated clone, validate, then publish
-[group('change')]
-[confirm('Update and publish the shared lockfile if validation succeeds?')]
+[confirm('Update the inputs and, if every host checks out, publish them?')]
 refresh:
     bash base/updates/publish.sh refresh
 
@@ -227,19 +187,19 @@ refresh:
 diff h=host:
     nh os build . --hostname {{ quote(h) }}
 
-# Preview a system and keep that exact build (during a trial, keep the tried system)
+# Build this machine's config, show what changes, apply it for good (during a try: keep it)
 [group('change')]
 switch:
     bash base/updates/preview.sh apply
 
-# Preview and temporarily activate this checkout; keep with switch, undo with revert
+# Build this machine's config, show what changes, apply it until the next reboot (keep: switch, undo: revert)
 [group('change')]
 try:
     bash base/updates/preview.sh try
 
-# Restore what was running before Try, preserving the queued boot generation
+# Undo a try: back to what was running before it
 [group('change')]
-[confirm('Restore the system running before Try?')]
+[confirm('Undo the try and go back to what was running before?')]
 revert:
     systemctl start nixos-revert
 
@@ -249,13 +209,13 @@ revert:
 rollback:
     systemctl start nixos-rollback && echo "Rolled back."
 
-# Stage the published commit for the next boot
+# Get the published version now instead of tonight; it takes over at the next restart
 [group('change')]
-[confirm('Fetch the published commit and stage it for the next boot?')]
+[confirm('Fetch and build the published version for the next restart?')]
 update:
     systemctl start auto-upgrade
 
-# Show the published update, running and queued systems, and any active trial
+# Automatic updates: what's running, what's waiting for a restart, last and next run
 [group('look')]
 update-status mode="offline":
     #!/usr/bin/env bash

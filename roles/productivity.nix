@@ -14,7 +14,7 @@ in
 
   # Logseq: the Flatpak is Logseq's own build; nixpkgs' package depends on an
   # end-of-life Electron that nixpkgs refuses to build (marked insecure).
-  services.flatpak.packages = builtins.fromJSON (builtins.readFile ./productivity.flatpaks.json);
+  services.flatpak.packages = [ "com.logseq.Logseq" ];
 
   # Backups: Vorta (the Borg GUI) starts at login in the system tray. Its own
   # settings (repo, sources, schedule, passphrase in KWallet) stay in Vorta:

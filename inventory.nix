@@ -1,4 +1,5 @@
-# Packages and settings declared by this checkout for each host:
+# What is on each machine, as plain text, computed from its evaluated config
+# (so it can't drift from reality). flake.nix exposes it as `inventory`:
 #   just show fw13            everything on fw13
 #   just compare fw13 vm      what differs between two machines
 #   just has rewind           which machines have it, and which file adds it
@@ -180,7 +181,6 @@ let
     lib.concatStringsSep "\n" (lib.mapAttrsToList where hosts) + "\n";
 in
 {
-  sections = lib.mapAttrs sections hosts;
   show = lib.mapAttrs show hosts;
   list = lib.mapAttrs list hosts;
   inherit has;

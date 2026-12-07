@@ -16,5 +16,5 @@
   environment.systemPackages = readPackages pkgs ./gaming.packages;
 
   # Only published as a Flatpak.
-  services.flatpak.packages = builtins.fromJSON (builtins.readFile ./gaming.flatpaks.json);
+  services.flatpak.packages = [ "com.nvidia.geforcenow" ];
 }
