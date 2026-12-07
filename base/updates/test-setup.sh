@@ -21,6 +21,7 @@ cat > flake.nix <<'FLAKE'
     mode = builtins.readFile ./mode;
     selected = if mode == "experiment" then builtins.readFile ./experiment else choice.selected;
   in {
+    inventory.sections.machine = [ { label = "Mode"; items = [ mode ]; } ];
     nixosConfigurations.machine.config.system.build.toplevel =
       if mode == "broken" then builtins.derivation {
         name = "deliberately-failing-update";
@@ -45,6 +46,7 @@ realpath /run/current-system/specialisation/experiment > selected
 git commit -qam 'Upstream input moved after publication'
 git clone -q /srv/updates/release /root/nixos
 cp /etc/fixture/justfile /root/nixos
-mkdir -p /root/nixos/base/updates
+mkdir -p /root/nixos/base/updates /root/nixos/lib
+cp /etc/fixture/inventory.py /root/nixos/lib
 cp /etc/fixture/preview.sh /root/nixos/base/updates
 printf experiment > /root/nixos/mode

@@ -68,7 +68,7 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 ```
 
 - `--no-build` skips the format/lint check; `nix flake check` (or `just
-  check`) builds it and fails on anything `nix fmt` would change.
+  check`) checks formatting and runs the behavioral VM tests on a Linux KVM builder.
 - New files must be `git add`ed (intent-to-add is enough) or flakes won't
   see them.
 - Before using an option, check it exists in the pinned nixpkgs/Home Manager
@@ -94,7 +94,7 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   Co-Authored-By trailer.
   If a push is rejected, `git pull --rebase` (Jeff also pushes from the VM),
   re-run `nix flake check`, then push.
-- Repo: `~/nixos` (`my.flakePath`), private on GitHub (`jeffmarder/nixos`).
+- Repo: `~/nixos` (`my.flakePath`), public on GitHub (`jeffmarder/nixos`).
 - Terminal: kitty only. Shell: zsh + starship (`base/starship.toml`; its
   gruvbox palette is the fallback if Stylix is off).
 - Colors: Dracula via Stylix (`base/theme.nix`), opt-in targets

@@ -11,20 +11,15 @@ default:
 
 # ---- understand ------------------------------------------------------------
 
-# Everything on a machine, from its real config: just show fw13
+# Declared inventory for one host, optionally as JSON
 [group('look')]
-show h=host:
-    @nix eval --raw {{ quote(".#inventory.show." + h) }}
+show h=host format="":
+    @python3 lib/inventory.py show {{ quote(h) }} {{ quote(format) }}
 
-# How two machines differ: just compare fw13 fwdesktop
+# Differences in declared inventory between two hosts, optionally as JSON
 [group('look')]
-compare a b=host:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    a={{ quote(a) }}; b={{ quote(b) }}
-    la=$(nix eval --raw ".#inventory.list.$a" | sort); lb=$(nix eval --raw ".#inventory.list.$b" | sort)
-    echo "Only on $a:"; comm -23 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
-    echo; echo "Only on $b:"; comm -13 <(echo "$la") <(echo "$lb") | sed 's/^/  /'
+compare a b=host format="":
+    @python3 lib/inventory.py compare {{ quote(a) }} {{ quote(b) }} {{ quote(format) }}
 
 # Which machines have a program, and which file adds it: just has rewind
 [group('look')]

@@ -1,6 +1,9 @@
-# Run from the repo root with KVM:
-# nix build --impure --expr 'let f = builtins.getFlake (toString ./.); in import ./base/updates/test.nix { pkgs = f.inputs.nixpkgs.legacyPackages.x86_64-linux; inherit (f) outPath; }'
-{ pkgs, outPath }:
+# Run on a Linux KVM builder: nix build .#checks.x86_64-linux.published-updates
+{
+  pkgs,
+  justfile,
+  inventory,
+}:
 pkgs.testers.runNixOSTest {
   name = "published-updates";
   nodes.machine = {
@@ -37,8 +40,10 @@ pkgs.testers.runNixOSTest {
       pkgs.git
       pkgs.nvd
       pkgs.just
+      pkgs.python3
     ];
-    environment.etc."fixture/justfile".source = outPath + "/justfile";
+    environment.etc."fixture/justfile".source = justfile;
+    environment.etc."fixture/inventory.py".source = inventory;
     environment.etc."fixture/preview.sh".source = ./preview.sh;
     environment.etc."fixture/setup.sh".source = ./test-setup.sh;
   };

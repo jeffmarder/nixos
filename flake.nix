@@ -124,8 +124,8 @@
           wait-for-repo
           rewind
           ;
-        # Installer ISO (installer/): installer/build-iso.sh or `just iso`. Holds no secrets; never
-        # publish it anyway (it's a snapshot of the private repo).
+        # Installer ISO (installer/): installer/build-iso.sh or `just iso`. Includes tracked local edits.
+        # Keep the installer image for personal use.
         installer-iso =
           (lib.nixosSystem {
             specialArgs = { inherit inputs; };
@@ -133,7 +133,7 @@
           }).config.system.build.isoImage;
       };
 
-      # `just show|compare|has`: what is on each machine, as text (inventory.nix).
+      # `just show|compare|has`: what is on each machine, as text or structured sections (inventory.nix).
       inventory = import ./inventory.nix {
         inherit lib;
         hosts = self.nixosConfigurations;
@@ -141,7 +141,15 @@
       };
 
       formatter.x86_64-linux = treefmt.config.build.wrapper;
-      checks.x86_64-linux.formatting = treefmt.config.build.check self;
+      checks.x86_64-linux = {
+        formatting = treefmt.config.build.check self;
+        machine-policy = import ./tests/machine-policy.nix { inherit pkgs inputs; };
+        published-updates = import ./base/updates/test.nix {
+          inherit pkgs;
+          justfile = ./justfile;
+          inventory = ./lib/inventory.py;
+        };
+      };
 
       # `nix develop` (or direnv) in this repo: the tools to manage it.
       devShells.x86_64-linux.default = pkgs.mkShell {

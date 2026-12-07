@@ -61,7 +61,7 @@ roles/             one file per role
 users/             people: jsm/ (me, my whole setup), guest.nix (template)
 hosts/<name>/      default.nix (the machine) + hardware.nix
 packages/          software nixpkgs doesn't have or needs fixing (an overlay: pkgs.<name>)
-inventory.nix      what's on each machine as text: just show / compare / has
+inventory.nix      declared inventory: just show / compare / has
 installer/         the installer ISO: build-iso.sh -> iso/ (git-ignored), install-host
 config/            writable app configs, symlinked into ~/.config (nvim, zed)
 secrets/           sops-encrypted secrets (see secrets/README.md)
@@ -175,9 +175,19 @@ What's on a machine, without reading Nix (computed from its real config, `invent
 ```sh
 just show fw13            # accounts, open ports, services, apps, Flatpaks, packages, per person
 just compare fw13 vm      # only the differences between two machines
+just show fw13 --json
+just compare fw13 fwdesktop --json
 just has steam            # which machines have it, and which file adds it
 just why services.openssh.enable   # which files set an option, and its final value
 ```
+
+Show and Compare describe the configuration in this checkout. In JSON,
+`declared` holds each section's items. Compare returns one entry per host,
+in argument order, with the items unique to that host under `onlyDeclared`.
+On the queried NixOS machine, `runtime.running` and `runtime.nextBoot`
+identify the active system and the system selected for the next boot.
+Remote hosts have `runtime: null`. Run the command on the host to see its
+paths. A temporary trial can make these paths differ.
 
 switch/try/revert/rollback need no password for an admin at the keyboard
 (`base/updates`; see Security).
@@ -235,11 +245,12 @@ whole worktree, including manual edits, and frees the publisher for another
 candidate. List parked candidates with `just publish-resume` and restore one
 with `just publish-resume ID`. The release branch advances only after validation.
 
-**One-time rollout.** Give the `nixos-updater` account on each consumer
-read-only access to the private repo (for SSH, a read-only deploy key and
-verified `known_hosts` in `/var/lib/nixos-updater/.ssh/`). Create the initial
-release with `just publish`. Use the previously installed generation's
-activation procedure once to install the new systemd units. Missing
+**One-time rollout.** Create the initial release with `just publish`.
+Consumers fetch the public repository over HTTPS without credentials.
+If a host overrides the remote to use SSH, give `nixos-updater` a read-only
+deploy key and verified `known_hosts` in `/var/lib/nixos-updater/.ssh/`.
+Use the previously installed generation's activation procedure once to install
+the new systemd units. Missing
 credentials or a missing release fail visibly in `just update-status`.
 
 The Framework Desktop is the designated lockfile publisher. Its weekly
@@ -290,8 +301,8 @@ The `new-*` recipes stage the new file: flakes only see files git knows about.
 
 Before committing: `just fmt` formats and lints (nixfmt; statix for
 anti-patterns; deadnix for unused code). The linters fix what they find, so
-look at `git diff` afterwards. `just check` evaluates every host and fails if
-a file isn't formatted or linted.
+look at `git diff` afterwards. `just check` evaluates every host, checks formatting
+and lint, and runs the behavioral VM tests on a Linux builder with KVM.
 
 ## Help with the machine
 
@@ -415,8 +426,8 @@ installer/build-iso.sh       # or: just iso. Writes iso/nixos-installer-<commit>
 ```
 
 - `iso/` is git-ignored. The ISO holds a copy of this repo (tracked files
-  only; secrets stay encrypted) and my public SSH key: nothing secret, but
-  it's a snapshot of a private repo, so **don't publish it**.
+  only, including local edits) and my public SSH key. Secrets stay encrypted.
+  Keep the installer image for personal use.
 - Works with Nix or, without it (Gentoo, Arch), with podman.
 - It carries the repo as it was when built. Rebuild it to install newer
   config, or edit the copy on the running stick (`/tmp/nixos`) before
@@ -460,7 +471,7 @@ the VM, and log in as `jsm` with the password set during installation.
 used by `nh` and the writable nvim/zed configs):
 
 ```sh
-git clone https://github.com/jeffmarder/nixos ~/nixos   # private: gh auth login, then gh repo clone
+git clone https://github.com/jeffmarder/nixos ~/nixos
 ```
 
 **5. Look around and make a change**, in the VM:
@@ -496,6 +507,13 @@ Same flow, booted from a USB stick, with these differences:
 - Then Secure Boot, a recovery key and TPM unlock, in that order (see Disk
   encryption above).
 
+The `machine-policy` VM check exercises administrator and guest permissions,
+SSH exposure from another machine, laptop power management and Home Manager.
+The `published-updates` check exercises exact-path activation, trial reversion,
+failed updates and booting the queued generation. Run either individually with
+`nix build .#checks.x86_64-linux.machine-policy` or
+`nix build .#checks.x86_64-linux.published-updates`.
+
 The publication tests use disposable Git repositories. From the repository
 root in `nix develop`, run `bash base/updates/test-publish.sh`. On Linux with
 KVM, `bash base/updates/test-release/run.sh` exercises publication and
@@ -503,9 +521,8 @@ next-boot delivery between two disposable EFI machines.
 
 ## Open TODOs
 
-- [ ] Roll out the published branch and read-only consumer credentials, then
-  enable the validated updater on each host. Verify the Framework Desktop’s
-  weekly publisher with its noninteractive Git credentials when it is online.
+- [ ] Roll out the published branch and verify each consumer stages it. Verify the
+  Framework Desktop’s weekly publisher with its noninteractive Git credentials when it is online.
 
 - [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix), refresh candidate inputs, build, try
 - [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)

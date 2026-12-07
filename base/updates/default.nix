@@ -1,9 +1,9 @@
 # Nightly updates fetch only refs/heads/published. Try/Switch build as the
 # caller and pass the previewed store basename as the systemd unit instance.
 #
-# To roll out: provision read-only Git access for the nixos-updater account
-# (a deploy key and verified known_hosts in its ~/.ssh for the default SSH
-# remote), and point the remote's published branch at a reviewed commit.
+# Consumers read the public repository over HTTPS. Point its published
+# branch at a reviewed commit. An SSH override needs a read-only key and
+# verified known_hosts in the nixos-updater account.
 # A missing ref, credential or committed lockfile fails the update. Nothing
 # in the nightly service reads ~/nixos. Logs: journalctl -u auto-upgrade.
 #
@@ -91,8 +91,8 @@ in
     publishInputs = lib.mkEnableOption "weekly validation and publication of lockfile updates as jsm";
     repository = lib.mkOption {
       type = lib.types.str;
-      default = "git@github.com:jeffmarder/nixos.git";
-      description = "Git remote containing refs/heads/published. Give nixos-updater read-only access and a verified SSH known_hosts entry in /var/lib/nixos-updater.";
+      default = "https://github.com/jeffmarder/nixos.git";
+      description = "Git remote containing refs/heads/published. Consumers need read access. The designated lockfile publisher needs write access.";
     };
     dates = lib.mkOption {
       type = lib.types.str;

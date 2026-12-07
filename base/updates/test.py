@@ -1,3 +1,5 @@
+import json
+
 machine.start(allow_reboot=True)
 machine.wait_for_unit("multi-user.target")
 machine.succeed("bootctl is-installed", "bash /etc/fixture/setup.sh")
@@ -22,6 +24,11 @@ with subtest("Nightly uses the published commit and its original locked input"):
     assert read("cat /var/lib/auto-upgrade/published-revision") == revision
     assert read(checkout + "git diff --binary") == dirty
     assert read(checkout + "git rev-parse HEAD") == revision
+
+with subtest("Inventory separates the edited checkout, running system and queued system"):
+    state = json.loads(read(checkout + "just show --json"))
+    assert state["declared"]["Mode"] == ["experiment"]
+    assert state["runtime"] == {"running": initial, "nextBoot": published}
 
 with subtest("A failed build preserves the queued generation and boot entry"):
     generation = read("readlink " + profile)
@@ -92,3 +99,16 @@ with subtest("Switch from a checkout also uses the preview after a concurrent ed
     preview("switch", published)
     assert read("realpath " + profile) == published
     assert read("realpath /run/current-system") == published
+
+with subtest("Rollback restores the previous generation and a repaired release stages"):
+    machine.succeed("systemctl start nixos-rollback")
+    assert read("realpath /run/current-system") == experiment
+    assert read("realpath " + profile) == experiment
+    machine.succeed(
+        f"cd /srv/updates/release && git checkout {revision} -- flake.lock mode && git commit -qm repaired"
+    )
+    repaired = read("git -C /srv/updates/release rev-parse HEAD")
+    machine.succeed("systemctl start auto-upgrade")
+    assert read("cat /var/lib/auto-upgrade/published-revision") == repaired
+    assert read("realpath " + profile) == published
+    assert read("realpath /run/current-system") == experiment
