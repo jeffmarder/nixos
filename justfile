@@ -169,25 +169,21 @@ _created file next:
 diff h=host:
     nh os build . --hostname {{ quote(h) }}
 
-# Build and activate this machine (now and on next boot), passwordless
+# Preview a system and keep that exact build (during a trial, keep the tried system)
 [group('change')]
 switch:
-    nh os build .
-    @echo "Applying..."
-    @systemctl start nixos-apply && echo "Applied." || { journalctl -u nixos-apply -n 40 --no-pager; exit 1; }
+    bash base/updates/preview.sh apply
 
-# Try this machine's config until the next reboot (keep: switch, undo: revert)
+# Preview and temporarily activate this checkout; keep with switch, undo with revert
 [group('change')]
 try:
-    nh os build .
-    @echo "Trying (until the next reboot)..."
-    @systemctl start nixos-try && echo "Active until reboot. Keep it: just switch. Undo: just revert." \
-      || { journalctl -u nixos-try -n 40 --no-pager; exit 1; }
+    bash base/updates/preview.sh try
 
-# Undo a tried change: back to the saved system
+# Restore what was running before Try, preserving the queued boot generation
 [group('change')]
+[confirm('Restore the system running before Try?')]
 revert:
-    systemctl start nixos-revert && echo "Reverted to the saved system."
+    systemctl start nixos-revert
 
 # Go back to the previous generation
 [group('change')]
@@ -195,28 +191,29 @@ revert:
 rollback:
     systemctl start nixos-rollback && echo "Rolled back."
 
-# Update all flake inputs, then show what changed
+# Stage the published commit for the next boot
 [group('change')]
+[confirm('Fetch the published commit and stage it for the next boot?')]
 update:
-    nix flake update
-    just diff
+    systemctl start auto-upgrade
 
-# Automatic updates: last run, restart pending?, next run
+# Show the published update, running and queued systems, and any active trial
 [group('look')]
 update-status:
     #!/usr/bin/env bash
+    set -eu
     echo "last successful update: $(cat /var/lib/auto-upgrade/last-success 2>/dev/null || echo never)"
-    if [ "$(readlink -f /run/current-system)" != "$(readlink -f /nix/var/nix/profiles/system)" ]; then
-      echo "restart pending:        yes, restart to finish updating"
-    else
-      echo "restart pending:        no"
+    echo "last staged revision:   $(cat /var/lib/auto-upgrade/published-revision 2>/dev/null || echo unknown)"
+    echo "running:                $(realpath -e /run/current-system)"
+    echo "queued for next boot:   $(realpath -e /nix/var/nix/profiles/system)"
+    if [[ -e /run/nixos-trial/before ]]; then
+      echo "trial:                  $(readlink /run/nixos-trial/tried || echo incomplete)"
+      echo "revert will restore:    $(readlink /run/nixos-trial/before)"
     fi
-    git diff --quiet flake.lock && echo "flake.lock:             committed" \
-      || echo "flake.lock:             updated, not committed yet (git commit flake.lock)"
-    systemctl list-timers auto-upgrade.timer --no-pager | head -2
+    systemctl list-timers auto-upgrade.timer --no-pager
     if systemctl is-failed --quiet auto-upgrade.service; then
-      echo; echo "LAST RUN FAILED (nothing changed):"
       journalctl -u auto-upgrade.service -n 25 --no-pager
+      exit 1
     fi
 
 # Switch another machine over SSH (it builds; asks for its sudo password): just deploy fwdesktop
