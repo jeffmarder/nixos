@@ -106,8 +106,7 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   recipes exist but aren't the default.
 - Backups: Vorta, configured in its GUI (option B); `roles/productivity.nix`
   handles autostart and `wait-for-repo`.
-- Automatic updates build `~/nixos` as it is and update its `flake.lock` in
-  place, applied at next boot (`base/updates`).
+- Automatic updates build the published SHA with its committed lockfile and stage it for next boot. Only the designated publisher refreshes inputs (base/updates).
 - Keep `README.md` current when behavior changes; its TODO list is the
   single list of open work.
 
@@ -130,13 +129,7 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
   .#nixosConfigurations.$(uname -n).config.system.build.toplevel`). No
   imperative installs (nix-env, nix profile, flatpak install, editing /etc)
   except to diagnose.
-- Applying needs no password (admins, `base/updates`), but Jeff approves
-  each try/apply/rollback you run (the permission prompt): `systemctl start nixos-try`
-  activates the repo until the next reboot (no boot entry), `nixos-apply` makes
-  it permanent, `nixos-revert` undoes a try, `nixos-rollback` goes back a
-  generation. Results: `journalctl -u <unit> -n 50`,
-  `/var/lib/nixos-apply/last.log`; `/var/lib/nixos-apply/tried` = the system
-  being tried.
+- Local wheel activation is passwordless, with Jeff's approval per try/apply/rollback. Use `just try|switch|revert|rollback`. Try and Switch consume the previewed store path. Revert restores the pre-trial system. See `just update-status` and the unit journal.
 - Low-risk additions Jeff asked for (an app, a CLI tool, a font): build, apply,
   confirm it's there. Anything that could break the session or the next boot
   (desktop, display, input, networking, audio, boot, disks, users, services,
@@ -162,11 +155,7 @@ read/build/revert; always ask for try, apply, rollback, commit, push, sudo,
 
 ## Lessons learned
 
-- Root never builds ~/nixos (Nix's libgit2 refuses a repo owned by another
-  user, and root shouldn't read user-controlled files anyway): anything that
-  rebuilds as root goes through `nixos-from-repo` (`base/updates`), which builds as the
-  repo's owner and only activates the store path as root. Don't reintroduce
-  `nixos-rebuild --flake ~/nixos` in a root unit or a git safe.directory.
+- Root activates verified store paths. Worktree builds run as the caller, and nightly builds run as nixos-updater against the published commit. Keep evaluation of user checkouts out of root units.
 - pkexec on NixOS 26.11: the setuid wrapper is opt-in
   (`security.polkit.enablePkexecWrapper`, on in `base/desktop.nix`). Programs
   started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them

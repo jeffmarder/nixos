@@ -82,6 +82,8 @@
         fastfetch
         tree
         just
+        nvd # compare the running and previewed systems
+        python3 # administrative recipes
       ];
 
       programs.bat.enable = true;

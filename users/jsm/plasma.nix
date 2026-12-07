@@ -9,6 +9,9 @@
 # in ~/.config before/after, or dump them all as Nix:
 #   nix run github:nix-community/plasma-manager -- rc2nix
 { lib, pkgs, ... }:
+let
+  prefs = builtins.fromJSON (builtins.readFile ./plasma-preferences.json);
+in
 {
   home-manager.users.jsm.programs.plasma = {
     enable = true;
@@ -129,7 +132,7 @@
         "Module-browserintegrationreminder".autoload = false; # no "install browser integration" nag
       };
 
-      dolphinrc.General.RememberOpenedTabs = false; # Dolphin starts fresh
+      dolphinrc.General.RememberOpenedTabs = prefs.RememberOpenedTabs; # Dolphin starts fresh
 
       spectaclerc.General.ocrLanguages = "eng"; # text recognition in screenshots
 
@@ -147,7 +150,7 @@
       };
 
       krunnerrc = {
-        General.RetainPriorSearch = false;
+        General.RetainPriorSearch = prefs.RetainPriorSearch;
         # Search sources: files, apps, settings, power/session actions; no
         # browser history/tabs, bookmarks, recent docs, web shortcuts, store.
         Plugins = {

@@ -4,6 +4,8 @@
 # direnv (`use flake` in .envrc); see README "Dev projects". Libraries and
 # headers (the Fedora -devel packages) go there too, not here.
 {
+  inputs,
+  readPackages,
   config,
   lib,
   pkgs,
@@ -20,18 +22,12 @@ in
   # ---- Editors ----------------------------------------------------------------
 
   # GUI editors and IDEs manage their own settings; Nix only installs them.
-  environment.systemPackages = with pkgs; [
-    zed-editor # settings: config/zed (writable, below)
-    kdePackages.kate
-    # JetBrains IDEs straight from nixpkgs (no Toolbox): updated with the
-    # system, settings/plugins in ~/.config/JetBrains/<IDE><version> as usual.
-    jetbrains.idea
-    jetbrains.pycharm
-    jetbrains.datagrip
-    podman-compose
-    distrobox # other distros' userlands as containers, integrated with the desktop
-    skopeo # inspect and copy container images without pulling them
-  ];
+  environment.systemPackages = readPackages pkgs ./dev.packages;
+
+  # Immutable baseline for explicit delivery to the writable checkout.
+  environment.etc."nixos-preferences/zed/settings.json".text = builtins.readFile (
+    inputs.self + "/config/zed/settings.json"
+  );
 
   home-manager.sharedModules = [
     {

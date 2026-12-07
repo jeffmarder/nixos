@@ -1,5 +1,5 @@
 # Steam and other game launchers.
-{ pkgs, ... }:
+{ pkgs, readPackages, ... }:
 {
   programs.steam = {
     enable = true;
@@ -13,14 +13,8 @@
   programs.gamescope.enable = true;
   hardware.graphics.enable32Bit = true;
 
-  environment.systemPackages = with pkgs; [
-    mangohud
-    lutris
-    bottles # was a Flatpak on Arch
-    heroic # Epic / GOG / Amazon
-    faugus-launcher # Windows games with UMU-Proton
-  ];
+  environment.systemPackages = readPackages pkgs ./gaming.packages;
 
   # Only published as a Flatpak.
-  services.flatpak.packages = [ "com.nvidia.geforcenow" ];
+  services.flatpak.packages = builtins.fromJSON (builtins.readFile ./gaming.flatpaks.json);
 }

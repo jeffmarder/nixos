@@ -8,7 +8,6 @@
     isNormalUser = true;
     description = "Guest";
     extraGroups = [ "networkmanager" ];
-    initialPassword = "changeme"; # first boot only; then `passwd`
   };
 
   # Listing them here is what gives them the shared setup (shell, terminal, ...).

@@ -1,5 +1,5 @@
 # Office, notes, mail, books, backups.
-{ pkgs, ... }:
+{ pkgs, readPackages, ... }:
 let
   vorta-tray = pkgs.makeDesktopItem {
     name = "vorta-tray";
@@ -10,21 +10,11 @@ let
   };
 in
 {
-  environment.systemPackages = with pkgs; [
-    libreoffice-qt
-    hunspell
-    hunspellDicts.en_US
-    calibre
-    libation # Audible library manager
-    thunderbird
-    obsidian
-    vorta
-    wait-for-repo # packages/wait-for-repo.nix
-  ];
+  environment.systemPackages = readPackages pkgs ./productivity.packages;
 
   # Logseq: the Flatpak is Logseq's own build; nixpkgs' package depends on an
   # end-of-life Electron that nixpkgs refuses to build (marked insecure).
-  services.flatpak.packages = [ "com.logseq.Logseq" ];
+  services.flatpak.packages = builtins.fromJSON (builtins.readFile ./productivity.flatpaks.json);
 
   # Backups: Vorta (the Borg GUI) starts at login in the system tray. Its own
   # settings (repo, sources, schedule, passphrase in KWallet) stay in Vorta:

@@ -43,6 +43,20 @@ let
     };
     text = builtins.readFile ./build-published.sh;
   };
+  publisher = pkgs.writeShellApplication {
+    name = "publish-intent";
+    runtimeInputs = [
+      config.nix.package
+      pkgs.git
+      pkgs.openssh
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.python3
+      pkgs.util-linux
+    ];
+    text = builtins.readFile ./publish.sh;
+  };
   nightly = pkgs.writeShellApplication {
     name = "stage-published";
     runtimeInputs = [
@@ -74,6 +88,7 @@ in
       type = lib.types.bool;
       default = true;
     };
+    publishInputs = lib.mkEnableOption "weekly validation and publication of lockfile updates as jsm";
     repository = lib.mkOption {
       type = lib.types.str;
       default = "git@github.com:jeffmarder/nixos.git";
@@ -92,6 +107,30 @@ in
   };
 
   config = lib.mkMerge [
+    (lib.mkIf cfg.publishInputs {
+      systemd.user.services.nixos-publish-inputs = {
+        description = "Refresh the published NixOS lockfile";
+        unitConfig.ConditionUser = "jsm";
+        environment = {
+          GIT_TERMINAL_PROMPT = "0";
+          GIT_SSH_COMMAND = "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes";
+          PUBLISHED_REPO = cfg.repository;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${lib.getExe publisher} refresh";
+        };
+      };
+      systemd.user.timers.nixos-publish-inputs = {
+        wantedBy = [ "timers.target" ];
+        unitConfig.ConditionUser = "jsm";
+        timerConfig = {
+          OnCalendar = "weekly";
+          Persistent = true;
+          RandomizedDelaySec = "30min";
+        };
+      };
+    })
     (lib.mkIf cfg.enable {
       users.groups.nixos-updater = { };
       users.users.nixos-updater = {

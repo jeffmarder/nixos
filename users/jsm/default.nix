@@ -18,7 +18,6 @@
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHZrLDl6fils03RQJFdDSeK3pHJFnkK5fNakODN5kN5m"
     ];
-    initialPassword = "changeme"; # first boot only; then `passwd`
   };
 
   home-manager.users.jsm = {

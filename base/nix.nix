@@ -9,7 +9,7 @@
   options.my.flakePath = lib.mkOption {
     type = lib.types.str;
     default = "/home/jsm/nixos";
-    description = "Where this repo is checked out (nh, writable app configs, updates).";
+    description = "Where this repo is checked out (nh and writable application settings).";
   };
 
   config = {

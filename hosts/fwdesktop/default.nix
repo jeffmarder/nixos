@@ -31,6 +31,7 @@
   ];
 
   my.disk.device = "/dev/nvme0n1"; # TODO: use the /dev/disk/by-id/nvme-... path
+  my.autoUpgrade.publishInputs = true; # refresh the shared lockfile as Jeff, once a week
   my.localLlm = {
     backend = "vulkan";
     serveOverNetbird = true; # Ollama + Open WebUI reachable from my machines, nowhere else

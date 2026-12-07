@@ -48,7 +48,10 @@ case "$action" in
     generation=${generation#system-}
     generation=${generation%-link}
     [[ "$generation" =~ ^[0-9]+$ ]] || die "Cannot identify previous generation from $previous."
+    rolling_back=false
+    rejected=$(realpath -e "$profile")
     if [[ "$action" == rollback ]]; then
+      rolling_back=true
       nix-env --profile "$profile" --rollback
       target=$(realpath -e "$profile")
       action=switch
@@ -60,6 +63,12 @@ case "$action" in
       nix-env --profile "$profile" --switch-generation "$generation"
       "$profile/bin/switch-to-configuration" boot || die "Bootloader recovery failed. Check the journal before rebooting."
       die "Previous boot target restored. Running services may need recovery. Check the journal or reboot."
+    fi
+    if [[ "$rolling_back" == true && -f /var/lib/auto-upgrade/last-stage ]]; then
+      read -r revision staged < /var/lib/auto-upgrade/last-stage
+      if [[ "$rejected" == "$staged" ]]; then
+        echo "$revision" > /var/lib/auto-upgrade/held-revision
+      fi
     fi
     if [[ "$action" == switch ]]; then rm -f "$trial/tried" "$trial/before"; fi
     ;;

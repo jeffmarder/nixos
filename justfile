@@ -50,7 +50,32 @@ repl h=host:
 # Uncommitted changes apps made to their writable configs in ./config
 [group('look')]
 drift:
-    @git status --short config/ && git diff --stat config/
+    @git status --short config/
+    @git diff --stat HEAD -- config/
+    @if test -f /etc/nixos-preferences/zed/settings.json; then diff -q /etc/nixos-preferences/zed/settings.json config/zed/settings.json || test "$?" = 1; fi
+
+# Select tracked Zed preference hunks to stage
+[group('change')]
+adopt app:
+    @test {{ quote(app) }} = zed || { echo "Supported writable preference: zed" >&2; exit 2; }
+    python3 lib/preferences.py adopt
+
+# Deliver the running system's Zed settings, deferring competing edits by default
+[group('change')]
+sync-zed choice="later":
+    python3 lib/preferences.py {{ quote(choice) }}
+
+# Capture supported KDE preferences from this account
+[group('change')]
+capture app:
+    @test {{ quote(app) }} = plasma || { echo "Supported capture: plasma" >&2; exit 2; }
+    bash users/jsm/capture-plasma.sh
+
+# Adopt an installed stable Flathub app or a bare uv tool into one scope
+[group('change')]
+adopt-tool kind name scope:
+    python3 lib/adopt-tool.py {{ quote(kind) }} {{ quote(name) }} {{ quote(scope) }}
+
 
 # Search nixpkgs (your pinned version) and Flathub: just search obsidian
 [group('look')]
@@ -68,24 +93,21 @@ new-user name fullname=name:
     name={{ quote(name) }}; full={{ quote(fullname) }}
     [[ "$name" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "invalid username: $name (lowercase, digits, - _)" >&2; exit 1; }
     [[ "$full" != *'"'* && "$full" != *'\'* ]] || { echo "full name can't contain \" or \\" >&2; exit 1; }
+    [[ "$full" != *'${'* && "$full" != *[[:cntrl:]]* ]] || { echo "Use a single-line literal name." >&2; exit 1; }
     file="users/$name.nix"
     [[ ! -e "$file" && ! -e "users/$name" ]] || { echo "$file already exists" >&2; exit 1; }
     cat > "$file" <<EOF
     # $full. A host that imports this file gets their account.
-    { pkgs, ... }:
     {
       users.users.$name = {
         isNormalUser = true;
         description = "$full";
         extraGroups = [ "networkmanager" ]; # + "wheel" for an admin
         # openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAA..." ];
-        initialPassword = "changeme"; # first boot only; then change it with passwd
       };
 
       # Only for $full, on every host they're on.
-      home-manager.users.$name = {
-        home.packages = with pkgs; [ ];
-      };
+      home-manager.users.$name = { };
     }
     EOF
     just _created "$file" "add users.$name to a host's imports"
@@ -164,6 +186,47 @@ _created file next:
 
 # ---- change ----------------------------------------------------------------
 
+# Add a nixpkgs package to one scope (edit only)
+[group('change')]
+add name scope:
+    bash lib/edit-packages.sh add {{ quote(name) }} {{ quote(scope) }}
+
+# Remove a package from one scope (edit only)
+[group('change')]
+remove name scope:
+    bash lib/edit-packages.sh remove {{ quote(name) }} {{ quote(scope) }}
+
+# Integrate committed HEAD, validate every host, optionally build one, then confirm publication
+[group('change')]
+publish build_host="":
+    bash base/updates/publish.sh publish {{ quote(build_host) }}
+
+# Set a pending publication aside, preserving its entire worktree
+[group('change')]
+publish-defer:
+    bash base/updates/publish.sh defer
+
+# List deferred candidates, or restore one for review
+[group('change')]
+publish-resume id="":
+    bash base/updates/publish.sh resume {{ quote(id) }}
+
+# Revalidate the current candidate after resolving a conflict
+[group('change')]
+publish-continue build_host="":
+    bash base/updates/publish.sh continue {{ quote(build_host) }}
+
+# Resolve one publication conflict, or defer it and keep both versions
+[group('change')]
+resolve path choice:
+    bash base/updates/publish.sh resolve {{ quote(path) }} {{ quote(choice) }}
+
+# Refresh only published inputs in an isolated clone, validate, then publish
+[group('change')]
+[confirm('Update and publish the shared lockfile if validation succeeds?')]
+refresh:
+    bash base/updates/publish.sh refresh
+
 # Build a host and show what would change, without activating
 [group('change')]
 diff h=host:
@@ -199,9 +262,19 @@ update:
 
 # Show the published update, running and queued systems, and any active trial
 [group('look')]
-update-status:
+update-status mode="offline":
     #!/usr/bin/env bash
     set -eu
+    mode={{ quote(mode) }}
+    if [[ "$mode" == online ]]; then
+      remote=$(git ls-remote --heads origin refs/heads/published)
+      echo "published on origin:    ${remote:-no published branch}"
+    elif [[ "$mode" != offline ]]; then echo "Choose offline or online." >&2; exit 2; fi
+    if [[ -f /var/lib/auto-upgrade/held-revision ]]; then
+      echo "rolled-back revision:   $(cat /var/lib/auto-upgrade/held-revision)"
+    fi
+    echo "local checkout:         $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- || echo ' (edited)')"
+    echo "running revision:       $(/run/current-system/sw/bin/nixos-version --configuration-revision 2>/dev/null || echo 'local or unknown')"
     echo "last successful update: $(cat /var/lib/auto-upgrade/last-success 2>/dev/null || echo never)"
     echo "last staged revision:   $(cat /var/lib/auto-upgrade/published-revision 2>/dev/null || echo unknown)"
     echo "running:                $(realpath -e /run/current-system)"
@@ -220,7 +293,7 @@ update-status:
 [group('change')]
 [confirm('Build on that machine and switch it over SSH?')]
 deploy h:
-    nixos-rebuild switch --flake {{ quote(".#" + h) }} --build-host {{ quote(h) }} --target-host {{ quote(h) }} --sudo --ask-sudo-password
+    bash base/updates/deploy.sh {{ quote(h) }}
 
 # Boot a host's config in a throwaway QEMU VM: just vm fw13
 [group('change')]

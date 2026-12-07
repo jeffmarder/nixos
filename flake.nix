@@ -56,21 +56,29 @@
     let
       inherit (nixpkgs) lib;
 
-      # Every file in a folder, by name: roles.laptop = ./roles/laptop.nix,
+      readPackages = import ./lib/read-packages.nix;
+
+      # Every module in a folder, by name: roles.laptop = ./roles/laptop.nix,
       # users.jsm = ./users/jsm. Hosts import roles and users by these names.
       byName =
         dir:
-        lib.mapAttrs' (file: _: {
-          name = lib.removeSuffix ".nix" file;
-          value = dir + "/${file}";
-        }) (builtins.readDir dir);
+        lib.mapAttrs'
+          (file: _: {
+            name = lib.removeSuffix ".nix" file;
+            value = dir + "/${file}";
+          })
+          (
+            lib.filterAttrs (file: kind: kind == "directory" || lib.hasSuffix ".nix" file) (
+              builtins.readDir dir
+            )
+          );
 
       # A host is base/ (what every machine gets) plus hosts/<name>/.
       host =
         name:
         lib.nixosSystem {
           specialArgs = {
-            inherit inputs;
+            inherit inputs readPackages;
             roles = byName ./roles;
             users = byName ./users;
           };
@@ -79,7 +87,17 @@
             inputs.stylix.nixosModules.stylix
             ./base
             ./hosts/${name}
-            { networking.hostName = lib.mkDefault name; }
+            (
+              { pkgs, ... }:
+              let
+                list = ./hosts + "/${name}/packages";
+              in
+              {
+                networking.hostName = lib.mkDefault name;
+                system.configurationRevision = self.rev or null;
+                environment.systemPackages = lib.optionals (builtins.pathExists list) (readPackages pkgs list);
+              }
+            )
           ];
         };
 
@@ -132,6 +150,7 @@
           nh # nixos-rebuild with readable diffs
           nvd # diff two system generations
           jq
+          python3
           sops # edit encrypted secrets
           age
           ssh-to-age # turn SSH host keys into age keys for sops

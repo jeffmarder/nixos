@@ -1,0 +1,15 @@
+{
+  inputs.nixpkgs.url = "path:@PIN@";
+  outputs = { self, nixpkgs }: let
+    pkgs = nixpkgs.legacyPackages.x86_64-linux;
+    node = { imports = [ ./node.nix ]; system.extraDependencies = [ nixpkgs.outPath ]; };
+    test = pkgs.testers.runNixOSTest {
+      name = "portable-intent";
+      nodes = { author = node; receiver = node; };
+      testScript = "start_all()";
+    };
+  in {
+    nixosConfigurations = builtins.mapAttrs (_: config: { inherit config; }) test.nodes;
+    packages.x86_64-linux.driver = test.driver;
+  };
+}

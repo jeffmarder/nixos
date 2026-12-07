@@ -56,7 +56,7 @@ just repl fw13                          # explore the evaluated config
 ```
 flake.nix          inputs, and the list of hosts
 base/              every machine (default.nix lists its files)
-  updates/         nightly updates; try/apply/revert/rollback
+  updates/         validate, publish, stage for next boot, try/switch/revert/rollback
 roles/             one file per role
 users/             people: jsm/ (me, my whole setup), guest.nix (template)
 hosts/<name>/      default.nix (the machine) + hardware.nix
@@ -129,13 +129,24 @@ the hosts they use.
   are reapplied on every switch; anything else you change in System Settings
   sticks. The panel layout is the exception: it's rebuilt from the
   declaration when that changes.
-- **Writable, tracked in git** (nvim, zed): apps that change their own
-  settings. Their `~/.config/<app>` folder is a link to `config/<app>` in this
-  repo, so the app saves its settings straight into the repo; `just drift`
-  shows what it changed: commit to keep it everywhere, `git checkout` to undo.
-  To add an app: copy its `~/.config/<app>` folder to `config/<app>`, then add
-  `my.mutableConfig.<app> = "config/<app>";` in the file that installs it
-  (see `roles/dev.nix`).
+- **Writable native files** (Neovim and Zed) link to `config/<app>`
+  in the editing checkout. `just drift` shows edits. For Zed, close the app,
+  run `just adopt zed` and select font-size, cursor-blink or Vim-mode changes.
+  Hunks that include other edits stay local. Review with
+  `git diff --cached` before committing. Leave private URLs, credentials,
+  caches and session state out of the selected hunks.
+- The dev role carries its Zed settings in
+  `/etc/nixos-preferences/zed/settings.json`. After a switch or reboot,
+  `just sync-zed` delivers them to your writable checkout on request.
+  Once it has a baseline, it takes an uncontested incoming change and keeps
+  a local-only edit. If both changed, or the first delivery differs from the
+  live file, it defers. `just drift` compares the files. Choose
+  `just sync-zed shared` or `just sync-zed local`. Replaced contents and the
+  last delivered file are in `~/.local/state/nixos-preferences/zed/`.
+  Neovim continues to follow the editing checkout.
+- After changing Dolphin's “remember opened tabs” or KRunner's “retain prior
+  search” setting, run `just capture plasma` as Jeff in his Plasma session.
+  It reads those two booleans with KDE's own tool and shows the data-file diff.
 - **Not managed**: browser profiles, IDE settings, Steam, app state. Back these up.
 
 **Colors**: one scheme (Dracula) for kitty, Helix, bat, fzf, lazygit and the
@@ -153,7 +164,7 @@ just try             # activate it only until the next reboot; keep: switch, und
 just revert          # undo a try (back to the saved system)
 just rollback        # back to the previous generation
 just diff fw13       # build any host and see what would change
-just update          # bump all inputs (nixpkgs etc.), show diff, then `just switch`
+just update          # stage the published revision for the next boot
 just update-status   # automatic updates: last run, restart pending?, next run
 just deploy fwdesktop # switch another machine over SSH (it builds; asks for its sudo password)
 just vm fw13         # boot any host's config in a throwaway VM
@@ -180,27 +191,65 @@ one. My own app, packaged in `packages/rewind.nix`.
 
 ### Automatic updates
 
-Every machine updates itself like a Chromebook (`base/updates`).
-The rule is simple: **the machine runs what's in `~/nixos`.**
+The Git branch `published` identifies the reviewed release. The running
+system and the system queued for boot each have their own immutable Nix
+store path. Your editing checkout can be on any branch.
 
-- Every night around 04:00 (or at the next boot/wake if it was off) it does
-  what `just update` does: refreshes `flake.lock` in the repo to the latest
-  versions, then builds the system, at idle priority, on AC power only for
-  laptops.
-- The new system becomes the default for the **next boot**; nothing changes
-  in a running session. A notification says "Restart to finish updating".
-- `git status` then shows `flake.lock` modified. Commit it whenever you like.
-- If the build fails, `flake.lock` is put back and nothing changes (admins get
-  a notification).
-- Like `just switch`, it builds the files as they are, uncommitted edits
-  included.
-- `just update-status` shows the last run, whether a restart is pending, and
-  the next run.
+Every night around 04:00, each consumer fetches the branch once, checks
+for its committed lockfile and builds that SHA as the unprivileged
+`nixos-updater` user. It stages a successful build for the **next boot**.
+A failed fetch or build leaves the boot target alone. The timer catches up
+after sleep and waits for AC power on laptops. `just update` runs the same
+job. `just update-status` shows the checkout, running and queued systems,
+last staged revision, trial and timer. Add `online` to inspect the current remote ref. Configure the remote, calendar or
+enablement under `my.autoUpgrade`.
 
-Two machines each update their own `flake.lock`. If `git pull` complains
-about it, `git checkout flake.lock` and pull; the next update catches up.
-Turn it off per host with `my.autoUpgrade.enable = false`; change the time
-with `my.autoUpgrade.dates`.
+Try, Switch, Revert, Rollback and staging share one lock. Try remembers the
+running system before activating the exact store path in the preview.
+Switch during a trial keeps that build. Revert restores the previous
+running system and preserves any queued update. The timer defers during a
+trial. Rollback changes the system generation. Rolling back a staged release
+holds that SHA until a new release arrives. To undo the intent for everyone,
+revert the relevant configuration commit and publish the result.
+
+### Publish a change
+
+1. Edit on your branch. For example, `just add hello role/dev`, then
+   `just try`. Keep the local trial with `just switch` or end it with
+   `just revert`. Neither action distributes the change.
+2. Review the diff, stage the intended files and make an ordinary Git commit.
+3. Run `just publish`, or `just publish vm` to also build the VM host's full
+   system. The publisher opens a separate Git worktree, merges in the current
+   release, runs the flake checks and forces the system derivation of **every
+   host** at the exact candidate SHA. Confirm after validation. A concurrent
+   advance of the remote branch requires integration and fresh validation.
+4. Consumers receive the release on their next successful update and boot.
+
+Publication uses your checkout's `origin`. A Git conflict pauses publication
+in the worktree printed by the command. Use `just resolve PATH shared`,
+`local`, `manual` or `later`. Run `just publish-continue` when ready.
+For a conflicting package addition, `just resolve PATH host/fw13` (or a
+supported role) keeps the shared list and puts local additions in that scope.
+`just publish-defer` parks the
+whole worktree, including manual edits, and frees the publisher for another
+candidate. List parked candidates with `just publish-resume` and restore one
+with `just publish-resume ID`. The release branch advances only after validation.
+
+**One-time rollout.** Give the `nixos-updater` account on each consumer
+read-only access to the private repo (for SSH, a read-only deploy key and
+verified `known_hosts` in `/var/lib/nixos-updater/.ssh/`). Create the initial
+release with `just publish`. Use the previously installed generation's
+activation procedure once to install the new systemd units. Missing
+credentials or a missing release fail visibly in `just update-status`.
+
+The Framework Desktop is the designated lockfile publisher. Its weekly
+`nixos-publish-inputs.timer` runs in Jeff's user systemd manager, catching
+up when his session starts. It needs his noninteractive Git write access.
+It clones the published release into a temporary directory, updates the
+lockfile, validates the resulting commit and advances the release if the
+remote still points at its starting commit. Inspect with
+`journalctl --user -u nixos-publish-inputs`. Before that planned machine
+is online, `just refresh` performs the same operation manually.
 
 ### Add things
 
@@ -211,8 +260,28 @@ just new-user alice "Alice Smith"
 just new-host laptop2
 ```
 
-- **An app**: add it to the role it belongs to (`roles/<role>.nix`), to
-  `base/apps.nix` for every machine, or to `users/jsm/apps.nix` for me only.
+- **A package**: `just add NAME SCOPE` or `just remove NAME SCOPE`. The
+  supported scopes are `base`, `role/dev`, `role/gaming`, `role/productivity`,
+  `user/jsm` (Home Manager) and `host/NAME`. Lists contain ordinary
+  nixpkgs attribute names, one per line, including `kdePackages.kate` and
+  `unstable.NAME`. A new host list is marked intent-to-add so the flake sees
+  it. Invalid names fail evaluation with the file and line. Packages supplied
+  by other scopes or NixOS modules remain independently declared. Overrides,
+  Firefox integration and service settings live in Nix.
+- **A Flatpak**: try a user installation first. `just adopt-tool flatpak APP
+  role/productivity` (or `role/gaming`) records an installed stable Flathub
+  app as a system app. `just adopt-tool remove-flatpak APP SCOPE` removes
+  the declaration. The existing nix-flatpak policy manages the system
+  installation. Review the separate user installation after migration.
+- **A uv tool**: `just adopt-tool uv ruff user/jsm` reads its local receipt.
+  A bare request with a matching nixpkgs attribute can become a Nix package,
+  taking its version from the flake lock. The existing uv installation stays
+  yours. Extras, paths, version or Python requests need a project dev shell
+  or an explicit package expression.
+- **Services and other preferences**: inspect with `just why` and keep
+  enabling services in their normal NixOS modules. Firewall rules, groups
+  and credentials often belong to the same change. Use `gsettings get SCHEMA
+  KEY` when inspecting a specific GSettings preference.
 - **A role**: `just new-role`, then add its name to hosts' imports.
 - **A person**: `just new-user`, then add `users.<name>` to hosts' imports.
 - **A host**: `just new-host`, then add it to the host table in `flake.nix`.
@@ -231,11 +300,9 @@ changed in last night's update?"), start your agent in this repo: `claude`
 (or `codex`, `opencode`) in `~/nixos`. CLAUDE.md's "Helping with this
 machine" tells it how to work: investigate first, change only through the
 repo, try anything risky and ask "keep it?". It applies changes itself,
-passwordless but narrow: `nixos-try` activates `~/nixos` until the next
-reboot, `nixos-apply` makes it permanent, `nixos-revert` undoes a try,
-`nixos-rollback` goes to the previous generation (`base/updates`). A polkit
-rule allows exactly those units for admins logged in locally; `just
-try|switch|revert|rollback` use them too. Claude's permissions here are in
+passwordless through the named local-wheel activation units. Use the
+`just try|switch|revert|rollback` recipes. Inspect the journal of the unit
+printed on failure. Claude's permissions here are in
 `.claude/settings.json`: it always asks before commit, push, `sudo`, `rm -rf`,
 `git reset --hard`, and never reads SSH/GPG/sops keys or `.env` files.
 
@@ -336,7 +403,10 @@ asks which host this machine is, then:
    the disk at `/mnt`.
 2. **nixos-install** builds the host's whole config (system + Home Manager)
    onto `/mnt`, including the bootloader.
-3. Reboot into the finished system. Nothing is configured by hand afterwards.
+3. Set the target jsm login password at the installer prompt, then reboot.
+   Additional new users start password-locked until an administrator runs
+   `sudo passwd USER`. Existing machines keep their current passwords.
+   Run `passwd` on any account still using the previous default.
 
 ### The installer ISO
 
@@ -364,6 +434,7 @@ resume without wiping:
 ```sh
 sudo disko --mode mount --flake path:/tmp/nixos#<host>
 sudo nixos-install --flake path:/tmp/nixos#<host> --no-root-passwd
+sudo nixos-enter --root /mnt -- /nix/var/nix/profiles/system/sw/bin/passwd jsm
 ```
 
 ### Trying it in a VM (host `vm`)
@@ -383,14 +454,10 @@ sudo nixos-install --flake path:/tmp/nixos#<host> --no-root-passwd
 **2. Install**: `sudo install-host`, pick `vm`, then `sudo poweroff`.
 
 **3. First boot**: remove the ISO (VM details → SATA CDROM → disconnect), start
-the VM, and log in as `jsm` with password `changeme`. Then:
-
-```sh
-passwd                       # pick a real password
-```
+the VM, and log in as `jsm` with the password set during installation.
 
 **4. Put the repo where the config expects it**: `~/nixos` (`my.flakePath`,
-used by `nh`, automatic updates and the writable nvim/zed configs):
+used by `nh` and the writable nvim/zed configs):
 
 ```sh
 git clone https://github.com/jeffmarder/nixos ~/nixos   # private: gh auth login, then gh repo clone
@@ -429,9 +496,18 @@ Same flow, booted from a USB stick, with these differences:
 - Then Secure Boot, a recovery key and TPM unlock, in that order (see Disk
   encryption above).
 
+The publication tests use disposable Git repositories. From the repository
+root in `nix develop`, run `bash base/updates/test-publish.sh`. On Linux with
+KVM, `bash base/updates/test-release/run.sh` exercises publication and
+next-boot delivery between two disposable EFI machines.
+
 ## Open TODOs
 
-- [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix), `just update`, build, try
+- [ ] Roll out the published branch and read-only consumer credentials, then
+  enable the validated updater on each host. Verify the Framework Desktop’s
+  weekly publisher with its noninteractive Git credentials when it is online.
+
+- [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix), refresh candidate inputs, build, try
 - [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)
 - [x] Wi-Fi: Lucky and TCC (WPA3) declared in `users/jsm/network.nix`, both via ControlD; passwords in secrets (2026-11-29)
 - [ ] Secrets: decide whether account passwords move into sops (then `passwd` changes get reset on switch)

@@ -58,11 +58,18 @@ disko --mode destroy,format,mount --yes-wipe-all-disks --flake "path:$work#$host
 # partway, fix the cause and run the same command again: it resumes.
 nixos-install --flake "path:$work#$host" --no-root-passwd
 
+echo "Choose the login password for jsm on the installed system."
+nixos-enter --root /mnt -- /nix/var/nix/profiles/system/sw/bin/passwd jsm || {
+  echo "Password setup did not finish. Before rebooting, run:" >&2
+  echo "sudo nixos-enter --root /mnt -- /nix/var/nix/profiles/system/sw/bin/passwd jsm" >&2
+  exit 1
+}
+
 cat <<DONE
 
 $host is installed. Next:
   1. poweroff, remove the stick, boot; unlock the disk with the passphrase.
-  2. Log in as jsm (password: changeme), then: passwd
+  2. Log in as jsm with the password you just set.
   3. Clone the repo to ~/nixos, copy ~/.ssh from another machine,
      then: just register-host   (README "Installing", after first boot)
 DONE
