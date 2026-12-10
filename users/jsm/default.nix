@@ -20,6 +20,10 @@
     ];
   };
 
+  # Only in the throwaway VM of `just vm <host>`: a password to log in with
+  # (real machines get theirs at install; see base/boot.nix for the VM's size).
+  virtualisation.vmVariant.users.users.jsm.initialPassword = "test";
+
   home-manager.users.jsm = {
     programs.git.settings.user = {
       name = "Jeff Marder";
