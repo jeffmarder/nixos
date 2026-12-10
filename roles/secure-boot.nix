@@ -2,7 +2,7 @@
 #
 # Enable it AFTER the first successful boot, never during install:
 #   1. sudo sbctl create-keys                      (keys land in /var/lib/sbctl)
-#   2. add `secure-boot` to the host's imports, `just switch`
+#   2. add this file to the host's imports, `just switch`
 #   3. sudo sbctl verify                            (everything signed?)
 #   4. firmware setup: Secure Boot -> erase keys / "Setup Mode", reboot
 #   5. sudo sbctl enroll-keys --microsoft           (keep MS keys for firmware/OPROMs)

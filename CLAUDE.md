@@ -16,10 +16,15 @@ anything repo-specific.
   `hosts/<name>/default.nix` + `hardware.nix`, and a line in the host list in
   `flake.nix`. Every host runs the same nixpkgs (stable, 26.11);
   a package wanted newer is `pkgs.unstable.<name>`.
-- A host imports roles and users by name, `imports = with roles; [ laptop
-  dev users.jsm ]` (`flake.nix` passes `roles` and `users`: every file in
-  those folders), ordered what it is / who uses it / what it's for, and adds
-  its own settings. Importing is enabling: no `enable` flags for roles.
+- A host imports roles and users by path, `imports = [
+  ../../roles/laptop.nix ../../users/jsm ... ]`, ordered what it is / who
+  uses it / what it's for, and adds its own settings. Importing is enabling:
+  no `enable` flags for roles. Each host sets its own `system.stateVersion`
+  (the release it was installed with; never bumped on upgrades).
+- Packages are ordinary Nix lists, no generated or text-file lists. For
+  everyone on a host: `environment.systemPackages` (base, roles, hosts). For
+  one person: `home.packages` in their user file. Home Manager
+  `programs.<app>` only when the app is also configured there.
 - Every module is an ordinary NixOS module. The Home Manager side goes in the
   same file: `home-manager.sharedModules = [ { ... } ]` for everyone on the
   host (base, roles), `home-manager.users.<name>` for one person. Use the outer
@@ -33,9 +38,9 @@ anything repo-specific.
 - Options (`my.*`) only for real per-host knobs; values a host may override
   get `lib.mkDefault`. A list that isn't per-host is a `let` (e.g. Wi-Fi
   networks in `users/jsm/network.nix`).
-- `inputs`, `roles` and `users` reach every module via `specialArgs`; an
-  input's NixOS module is imported by the file that uses it. No `../..`
-  paths across folders.
+- `inputs` reaches every module via `specialArgs` (the only extra
+  argument); an input's NixOS module is imported by the file that uses it
+  (Home Manager: `base/home.nix`, Stylix: `base/theme.nix`).
 - Software nixpkgs lacks, or a fixed nixpkgs package: `packages/<name>.nix`,
   added to the overlay in `packages/default.nix`, used as `pkgs.<name>`, and
   listed in flake.nix `packages` if it's worth building alone.
@@ -47,8 +52,9 @@ anything repo-specific.
   sets what every account shares.
 - Apps that rewrite their own config: `my.mutableConfig.<dir> = "config/<dir>"`
   (writable symlink into the repo). Don't manage them read-only.
-- `just` recipes: give each a `# doc comment` and `[group(...)]` (look =
-  read-only; change; create; tools; encryption). Add `[confirm(...)]` to
+- `just` recipes: only for what isn't one standard command; give each a
+  `# doc comment` and `[group(...)]` (look = read-only; change; encryption;
+  secrets). Add `[confirm(...)]` to
   anything with real consequences.
 - Say no to extras: a menu, a dashboard, a helper tool or a second way to do
   something needs Jeff's explicit ask. He removed `sys` and Argus
@@ -87,9 +93,11 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
 
 ## Preferences
 
-- Jeff doesn't want to read or write Nix. Answer "what's on X / how is X
-  set up" from `just show|compare|has|why`, in plain words; don't send him
-  into .nix files. Explain any repo mechanism by what it does for him.
+- Jeff is learning Nix with this repo (2026-12-09): keep it idiomatic, the
+  way the NixOS manual and an experienced user would write it, and don't
+  add layers that hide Nix from him. Answer "what's on X / how is X set up"
+  in plain words (`just show|compare|has|why`), and point to the file and
+  line so he can read it. Explain any repo mechanism by what it does for him.
 - Commit and push only when asked. End commit messages with the
   Co-Authored-By trailer.
   If a push is rejected, `git pull --rebase` (Jeff also pushes from the VM),
@@ -106,10 +114,11 @@ nix build .#nixosConfigurations.<host>.config.system.build.toplevel   # real bui
   recipes exist but aren't the default.
 - Backups: Vorta, configured in its GUI (option B); `roles/productivity.nix`
   handles autostart and `wait-for-repo`.
-- Automatic updates: every machine builds the `published` branch (with its
-  own `flake.lock`) for the next boot; commits get there only through `just
-  publish`, inputs only through `just refresh` (weekly on fwdesktop).
-  `base/updates`.
+- Automatic updates: plain `system.autoUpgrade` (`base/updates.nix`): every
+  machine builds `main` from GitHub nightly, for the next boot. Inputs move
+  only when Jeff runs `nix flake update` and pushes. The custom
+  `published`-branch pipeline was removed on purpose (2026-12-09): don't
+  rebuild it.
 - Keep `README.md` current when behavior changes; its TODO list is the
   single list of open work.
 
@@ -125,25 +134,23 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
   installed or configured; look.
 - When something broke, start from what changed: `nixos-rebuild
   list-generations`, `nvd diff` between generations, `git log`, and
-  `/var/lib/auto-upgrade/changes.txt` / `warnings.txt` (what the last automatic
-  update changed and warned about).
+  `journalctl -u nixos-upgrade` (the last automatic update).
 - Change the system only through this repo: edit, `nix flake check --no-build`,
   build as yourself (`nix build --no-link
   .#nixosConfigurations.$(uname -n).config.system.build.toplevel`). No
   imperative installs (nix-env, nix profile, flatpak install, editing /etc)
   except to diagnose.
-- Applying needs no password (admins, `base/updates`), but Jeff approves
-  each try/switch/rollback you run (the permission prompt). `just try`
-  activates `~/nixos` until the next reboot, `just switch` makes it permanent
-  (both build first, show the diff and ask), `just revert` undoes a try,
-  `just rollback` goes back a generation. On failure they print the unit's
-  journal; `just update-status` shows what's running, staged and tried.
-- Low-risk additions Jeff asked for (an app, a CLI tool, a font): build, apply,
-  confirm it's there. Anything that could break the session or the next boot
-  (desktop, display, input, networking, audio, boot, disks, users, services,
-  kernel): build, **try**, check it yourself, tell Jeff what to look at, and
-  ask "keep it?". Keep: apply. Not right: revert. If an apply went wrong:
-  rollback and say what happened.
+- Applying needs Jeff's sudo password, which you don't have: build
+  (`just diff`), then ask him to run `just try` (until the next reboot) or
+  `just switch` (permanent) himself, e.g. `! just try` in the prompt.
+  `just revert` undoes a try, `just rollback` goes back a generation.
+- Low-risk additions Jeff asked for (an app, a CLI tool, a font): build, have
+  him `just switch`, confirm it's there. Anything that could break the
+  session or the next boot (desktop, display, input, networking, audio, boot,
+  disks, users, services, kernel): build, have him `just try`, check it
+  yourself, tell Jeff what to look at, and ask "keep it?". Keep: `just
+  switch`. Not right: `just revert`. If a switch went wrong: `just rollback`
+  and say what happened.
 - Ask first for commits, pushes, sudo, deleting data, and anything Jeff didn't
   ask for.
 - Can't be fixed from here (hardware, an upstream bug, a missing package)? Say
@@ -157,17 +164,16 @@ suspend", "add Obsidian", "why is the fan loud"), not with developing this repo:
 ## Permissions
 
 Interactive Claude sessions in this repo use `.claude/settings.json` (allow
-read/build/revert; always ask for try, apply, rollback, commit, push, sudo,
+read/build; always ask for try, switch, revert, rollback, commit, push, sudo,
 `rm -rf`, `git reset --hard`, `nix eval` and web fetches; never read SSH/GPG/sops keys, `.env` or
 `/run/secrets`). The security model is in README "Security"; keep it true.
 
 ## Lessons learned
 
-- Root never builds `~/nixos` (Nix's libgit2 refuses a repo owned by another
-  user, and root shouldn't evaluate user-controlled files anyway): `just
-  try|switch` build as you and root only activates the finished store path;
-  nightly builds run as `nixos-updater` from GitHub. Don't reintroduce
-  `nixos-rebuild --flake ~/nixos` in a root unit or a git safe.directory.
+- Root never evaluates `~/nixos` (Nix's libgit2 refuses a repo owned by
+  another user): `nh` and `nixos-rebuild --sudo` build as you and only
+  activate as root; the nightly update builds from GitHub. Don't run
+  `sudo nixos-rebuild --flake ~/nixos`, and don't add a git safe.directory.
 - pkexec on NixOS 26.11: the setuid wrapper is opt-in
   (`security.polkit.enablePkexecWrapper`, on in `base/desktop.nix`). Programs
   started through it get `PATH=/usr/bin:/bin:...`, empty on NixOS: wrap them

@@ -13,6 +13,20 @@ in
     extra-trusted-public-keys = [ "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=" ];
   };
 
+  environment.systemPackages = [
+    # CLIs
+    agents.claude-code
+    agents.codex
+    agents.opencode
+    agents.ccusage
+    # desktop apps (were AUR on Arch)
+    agents.claude-desktop
+    agents.chatgpt
+    agents.grok-bot
+    agents.herdr-app
+    pkgs.lmstudio
+  ];
+
   home-manager.sharedModules = [
     {
       # Terminal workspace for agents. Personal settings go in the user's
@@ -21,20 +35,6 @@ in
         enable = true;
         package = agents.herdr;
       };
-
-      home.packages = [
-        # CLIs
-        agents.claude-code
-        agents.codex
-        agents.opencode
-        agents.ccusage
-        # desktop apps (were AUR on Arch)
-        agents.claude-desktop
-        agents.chatgpt
-        agents.grok-bot
-        agents.herdr-app
-        pkgs.lmstudio
-      ];
     }
   ];
 }

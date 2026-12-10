@@ -12,7 +12,10 @@
 # build a package first). Dracula is written out because its file has an
 # indented comment that Stylix's YAML parser chokes on.
 # Theme another app: add `stylix.targets.<app>.enable = true` below.
+{ inputs, ... }:
 {
+  imports = [ inputs.stylix.nixosModules.stylix ];
+
   stylix = {
     enable = true;
     # tinted-theming/schemes base16/dracula.yaml

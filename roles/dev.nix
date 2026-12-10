@@ -4,7 +4,6 @@
 # direnv (`use flake` in .envrc); see README "Dev projects". Libraries and
 # headers (the Fedora -devel packages) go there too, not here.
 {
-  readPackages,
   config,
   lib,
   pkgs,
@@ -18,10 +17,39 @@ let
   );
 in
 {
-  # ---- Editors ----------------------------------------------------------------
+  # ---- Editors and tools --------------------------------------------------------
 
-  # GUI editors and IDEs manage their own settings; Nix only installs them.
-  environment.systemPackages = readPackages pkgs ./dev.packages;
+  environment.systemPackages = with pkgs; [
+    # GUI editors and IDEs manage their own settings; Nix only installs them.
+    zed-editor # settings: config/zed (writable, below)
+    kdePackages.kate
+    # JetBrains IDEs straight from nixpkgs (no Toolbox): updated with the
+    # system, settings/plugins in ~/.config/JetBrains/<IDE><version> as usual.
+    jetbrains.idea
+    jetbrains.pycharm
+    jetbrains.datagrip
+
+    # Neovim and what LazyVim shells out to (its config: config/nvim, below)
+    neovim
+    gcc
+    gnumake
+    tree-sitter
+    nodejs
+    lua-language-server
+    stylua
+
+    # Global dev tools
+    uv
+    pnpm
+    clojure
+    babashka
+    godot
+
+    # Containers
+    podman-compose
+    distrobox # other distros' userlands as containers, integrated with the desktop
+    skopeo # inspect and copy container images without pulling them
+  ];
 
   home-manager.sharedModules = [
     {
@@ -34,26 +62,10 @@ in
       my.mutableConfig.zed = "config/zed";
 
       # Neovim + LazyVim: Nix provides Neovim and the tools LazyVim shells out
-      # to; the Lua config stays Lua, in config/nvim, writable (lazy-lock.json
-      # updates). Mason's prebuilt LSPs run thanks to nix-ld (below).
+      # to (above); the Lua config stays Lua, in config/nvim, writable
+      # (lazy-lock.json updates). Mason's prebuilt LSPs run thanks to nix-ld
+      # (below).
       my.mutableConfig.nvim = "config/nvim";
-      home.packages = with pkgs; [
-        neovim
-        gcc
-        gnumake
-        tree-sitter
-        nodejs
-        unzip
-        lua-language-server
-        stylua
-
-        # Global dev tools
-        uv
-        pnpm
-        clojure
-        babashka
-        godot
-      ];
 
       # Helix, from ~/.dotfiles/helix. Colors: base/theme.nix.
       programs.helix = {

@@ -46,8 +46,5 @@
       enable = true;
       flake = config.my.flakePath;
     };
-
-    # Set at install time and never changed. It is NOT the NixOS version you run.
-    system.stateVersion = lib.mkDefault "26.11";
   };
 }

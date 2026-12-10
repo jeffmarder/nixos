@@ -7,8 +7,9 @@ root-only by default). They never go into the Nix store or git in plain text.
 
 ## Editing
 
-`just secrets` opens `secrets/common.yaml` decrypted in $EDITOR and encrypts
-it again on save. It unlocks with my SSH key, `~/.ssh/id_ed25519` (the one I
+`sops secrets/common.yaml` opens the file decrypted in $EDITOR and encrypts
+it again on save (`sops` comes with this repo's dev shell: direnv loads it
+when you `cd` here, or run `nix develop`). It unlocks with my SSH key, `~/.ssh/id_ed25519` (the one I
 copy to every machine; sops asks for its passphrase if it has one). Every host decrypts `common.yaml` at activation, so a secret
 the config declares must exist in the file, or the build fails.
 

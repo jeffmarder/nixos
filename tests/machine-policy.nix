@@ -5,7 +5,6 @@ pkgs.testers.runNixOSTest {
   nodes = {
     machine = {
       imports = [
-        inputs.home-manager.nixosModules.home-manager
         ../base/home.nix
         ../base/network.nix
         ../base/users.nix

@@ -1,9 +1,11 @@
 # Apps that are mine rather than any machine's: on every host I'm on
 # (including the family PC), for me only.
-{ pkgs, readPackages, ... }:
+{ pkgs, ... }:
 {
   home-manager.users.jsm = {
-    home.packages = readPackages pkgs ./apps.packages;
+    home.packages = with pkgs; [
+      yt-dlp # video downloader
+    ];
 
     # My herdr settings (the app comes with roles/ai.nix). herdr also writes
     # its config.toml itself, so these are merged into that file at each

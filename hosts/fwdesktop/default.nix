@@ -6,32 +6,29 @@
 #   - back up /home (disko wipes the disk)
 #   - dnf + Flatpak apps: ported (brew: nothing needed)
 #   - display scaling is per-machine KDE state; set it in System Settings
+{ inputs, ... }:
 {
-  inputs,
-  roles,
-  users,
-  ...
-}:
-{
-  imports = with roles; [
+  imports = [
     ./hardware.nix
     inputs.nixos-hardware.nixosModules.framework-desktop-amd-ai-max-300-series
 
-    framework
-    # secure-boot  # phase 2, after first boot
+    # What it is
+    ../../roles/framework.nix
+    # ../../roles/secure-boot.nix  # phase 2, after first boot
 
-    users.jsm
+    # Who uses it
+    ../../users/jsm
 
-    productivity
-    dev
-    gaming
-    ai
-    local-llm
-    media
+    # What it's for
+    ../../roles/productivity.nix
+    ../../roles/dev.nix
+    ../../roles/gaming.nix
+    ../../roles/ai.nix
+    ../../roles/local-llm.nix
+    ../../roles/media.nix
   ];
 
   my.disk.device = "/dev/nvme0n1"; # TODO: use the /dev/disk/by-id/nvme-... path
-  my.autoUpgrade.publishInputs = true; # refresh the shared lockfile as Jeff, once a week
   my.localLlm = {
     backend = "vulkan";
     serveOverNetbird = true; # Ollama + Open WebUI reachable from my machines, nowhere else
@@ -52,4 +49,8 @@
   # Overclocking/undervolting (hardware.amdgpu.overdrive) is left off: the
   # iGPU's power limits are managed by the firmware.
   services.lact.enable = true;
+
+  # The NixOS release this machine was first installed with; never changed
+  # afterwards (see hosts/fw13/default.nix).
+  system.stateVersion = "26.11";
 }

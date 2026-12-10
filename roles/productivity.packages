@@ -1,9 +1,0 @@
-libreoffice-qt
-hunspell
-hunspellDicts.en_US
-calibre
-libation # Audible library manager
-thunderbird
-obsidian
-vorta
-wait-for-repo # packages/wait-for-repo.nix

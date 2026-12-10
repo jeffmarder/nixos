@@ -24,6 +24,13 @@
     bc
     dos2unix
     smartmontools # smartctl: disk health
+    fd
+    ripgrep
+    jq
+    fastfetch
+    tree
+    just
+    nvd # compare the running and previewed systems
   ];
 
   home-manager.sharedModules = [
@@ -74,16 +81,6 @@
       # Which package has a command you don't have; `, cowsay` runs one without installing it.
       programs.nix-index.enable = true;
       programs.nix-index-database.comma.enable = true;
-
-      home.packages = with pkgs; [
-        fd
-        ripgrep
-        jq
-        fastfetch
-        tree
-        just
-        nvd # compare the running and previewed systems
-      ];
 
       programs.bat.enable = true;
       programs.eza.enable = true;

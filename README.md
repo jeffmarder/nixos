@@ -14,21 +14,20 @@ All my machines, declared. NixOS + Home Manager, in plain NixOS modules.
 Start with a host. `hosts/fw13/default.nix` says everything about that machine:
 
 ```nix
-imports = with roles; [
+imports = [
   ./hardware.nix
-  laptop          # roles/laptop.nix
-  framework
-  users.jsm       # users/jsm/
-  productivity
-  dev
+  ../../roles/laptop.nix
+  ../../roles/framework.nix
+  ../../users/jsm
+  ../../roles/productivity.nix
+  ../../roles/dev.nix
   ...
 ];
 my.framework.chargeLimit = 80;   # + whatever is specific to this machine
 ```
 
-`roles.<name>` is `roles/<name>.nix` and `users.<name>` is `users/<name>`
-(`flake.nix` hands every host both sets), so a misspelled name is an error,
-not a silently wrong path. Open the file to see what it brings. Every `.nix` file is an ordinary
+Each import is a file path (`../..` is the top of the repo); a path that
+doesn't exist is an error. Open the file to see what it brings. Every `.nix` file is an ordinary
 NixOS module, the kind every NixOS example on the internet shows; nothing is
 loaded that a host doesn't import (plus `base/`, which every host gets).
 
@@ -48,7 +47,7 @@ For an option set in several places, or by nixpkgs itself:
 
 ```sh
 just why services.openssh.enable fw13   # which files set an option, final value
-just repl fw13                          # explore the evaluated config
+nix repl .#nixosConfigurations.fw13     # explore the evaluated config
 ```
 
 ## Layout
@@ -56,7 +55,6 @@ just repl fw13                          # explore the evaluated config
 ```
 flake.nix          inputs, and the list of hosts
 base/              every machine (default.nix lists its files)
-  updates/         nightly updates, publish; try/switch/revert/rollback
 roles/             one file per role
 users/             people: jsm/ (me, my whole setup), guest.nix (template)
 hosts/<name>/      default.nix (the machine) + hardware.nix
@@ -69,7 +67,7 @@ justfile           everyday commands
 ```
 
 Shell scripts are `.sh` files next to the module that installs them
-(`base/updates/auto-upgrade.sh`, ...), so they get
+(`installer/install.sh`, `packages/wait-for-repo.sh`), so they get
 syntax highlighting and shellcheck like any script; Nix passes them their
 settings as environment variables.
 
@@ -94,18 +92,20 @@ settings as environment variables.
 
   `home-manager.sharedModules` reaches everyone on the host;
   `home-manager.users.<name>` reaches one person.
-- **flake.nix** builds each host from `base/` + `hosts/<name>/` and passes
-  every module `inputs`, `roles` and `users` (`{ inputs, roles, ... }:`). Every host runs the same
+- **flake.nix** builds each host from `base/` + `hosts/<name>/` and lets
+  every module ask for `inputs` (`{ inputs, ... }:`). Every host runs the same
   nixpkgs: stable NixOS (26.11; security and bug fixes, a new release
   every May and November). A package wanted newer comes from unstable:
-  `pkgs.unstable.<name>` instead of `pkgs.<name>`.
+  `pkgs.unstable.<name>` instead of `pkgs.<name>`. Each host file ends with
+  `system.stateVersion`: the release that machine was installed with, which
+  stays put when the system moves to a newer one.
 
 ## Users
 
 A user is a file or folder under `users/`, an ordinary NixOS module: the
 account (`users.users.<name>`, in `wheel` if they're an admin), anything
 system-side that's theirs, and their own Home Manager config
-(`home-manager.users.<name>`). A host gets the person by importing `users.<name>`.
+(`home-manager.users.<name>`). A host gets the person by importing their file.
 
 - **Shared**: the Home Manager side of `base/` and the host's roles (shell,
   terminal, editors) applies to *everyone* on that host.
@@ -118,8 +118,9 @@ system-side that's theirs, and their own Home Manager config
 Per-host, per-person tweaks go in the host file, e.g.
 `home-manager.users.jsm.services.syncthing.enable = false;`
 
-New person: `just new-user alice "Alice Smith"`, then add `users.alice` to
-the hosts they use.
+New person: copy `users/guest.nix` to `users/alice.nix`, change the names,
+`git add` it, then add `../../users/alice.nix` to the imports of the hosts
+they use.
 
 ## Immutable vs. mutable config
 
@@ -131,8 +132,8 @@ the hosts they use.
   declaration when that changes.
 - **Writable, tracked in git** (nvim, zed): apps that change their own
   settings. Their `~/.config/<app>` folder is a link to `config/<app>` in this
-  repo, so the app saves its settings straight into the repo; `just drift`
-  shows what it changed: commit to keep it everywhere, `git checkout` to undo.
+  repo, so the app saves its settings straight into the repo; `git status
+  config/` shows what it changed: commit to keep it everywhere, `git checkout` to undo.
   To add an app: copy its `~/.config/<app>` folder to `config/<app>`, then add
   `my.mutableConfig.<app> = "config/<app>";` in the file that installs it
   (see `roles/dev.nix`).
@@ -148,16 +149,20 @@ palette in `base/starship.toml`.
 ## Everyday
 
 ```sh
-just switch          # apply this machine's config (shows a diff first)
-just try             # activate it only until the next reboot; keep: switch, undo: revert
+just switch          # build this machine's config, show what changes, apply it
+just try             # same, but only until the next reboot; keep: switch, undo: revert
 just revert          # undo a try (back to the saved system)
 just rollback        # back to the previous generation
 just diff fw13       # build any host and see what would change
-just update          # get the published version now (ready at next restart)
-just update-status   # automatic updates: last run, restart pending?, next run
 just deploy fwdesktop # switch another machine over SSH (it builds; asks for its sudo password)
 just vm fw13         # boot any host's config in a throwaway VM
 ```
+
+These are thin wrappers around the standard tools, which work just as well:
+`just switch` is `nh os switch .` (itself `nixos-rebuild switch --flake .`
+plus a readable diff), `just try` is `nh os test .`, `just rollback` is
+`sudo nixos-rebuild switch --rollback`. Anything that changes the system
+asks for your sudo password.
 
 What's on a machine, without reading Nix (computed from its real config, `inventory.nix`):
 
@@ -168,8 +173,6 @@ just has steam            # which machines have it, and which file adds it
 just why services.openssh.enable   # which files set an option, and its final value
 ```
 
-switch/try/revert/rollback need no password for an admin at the keyboard
-(`base/updates`; see Security).
 Rolling back also works from the boot menu: pick an older generation.
 Bare `just` lists every recipe.
 
@@ -180,73 +183,69 @@ one. My own app, packaged in `packages/rewind.nix`.
 
 ### Automatic updates
 
-Every machine updates itself like a Chromebook (`base/updates`). It runs
-**what's on the `published` branch on GitHub**, never what's in a checkout,
-so a half-finished edit on one machine can't reach the others.
+Every machine updates itself with NixOS's own `system.autoUpgrade`
+(`base/updates.nix`). It builds **the `main` branch of this repo on
+GitHub**, never what's in a checkout, so an uncommitted edit on one machine
+can't reach the others.
 
 - Every night around 04:00 (or at the next boot/wake if it was off), each
-  machine fetches `published` and builds it, at idle priority, on AC power
-  only for laptops. `just update` does the same now.
+  machine fetches `main` and builds it; laptops only on AC power.
 - The new system becomes the default for the **next boot**; nothing changes
-  in a running session. A notification says "Restart to finish updating".
-- If the build fails, nothing changes (admins get a notification).
-- `just update-status` shows what's running, what's waiting for the next
-  boot, the last run and the next one (`just update-status online` also asks
-  GitHub what's published).
-- Rolled back a nightly update (`just rollback`, or the boot menu)? That
-  version isn't staged again; the next published commit is.
-- During a `just try` the nightly run waits, so it can't undercut the trial.
+  in a running session.
+- If the build fails, nothing changes.
+- `systemctl status nixos-upgrade` shows the last run, `journalctl -u
+  nixos-upgrade` its log, `systemctl list-timers nixos-upgrade` the next
+  run; `sudo systemctl start nixos-upgrade` runs it now.
+- Change the time per host with `system.autoUpgrade.dates`, or turn updates
+  off with `system.autoUpgrade.enable = false`.
 
-Newer nixpkgs and other inputs come from one machine: once a week the
-Framework Desktop runs `just refresh` for me (`nixos-publish-inputs`, a
-timer in my session; `journalctl --user -u nixos-publish-inputs`). It
-updates `flake.lock` in a throwaway clone of `published`, checks every host
-and publishes the result. Until that machine exists, run `just refresh` by
-hand now and then. Change the time per host with `my.autoUpgrade.dates`, or
-turn updates off with `my.autoUpgrade.enable = false`.
-
-### Publish a change
+### Send a change to every machine
 
 1. Edit, then `just try` (until the next reboot) or `just switch`. This
    machine only.
-2. Commit as usual.
-3. `just publish` (or `just publish vm` to also fully build the `vm` host).
-   It merges in what's already published (usually the weekly input update),
-   checks every host's configuration, shows what changes and asks. Then every
-   machine picks it up that night.
+2. `nix flake check` (formatting, lint, every host evaluates), commit.
+3. `git push`. Every machine picks it up that night.
 
-If the merge has conflicts, `just publish` stops in an ordinary Git merge:
-fix the files, commit, run `just publish` again. If a host doesn't check
-out, nothing is published. To undo a change everywhere: `git revert` it
-and publish.
+To undo a change everywhere: `git revert` it and push.
+
+**Newer software** (nixpkgs and the other inputs) arrives only when
+`flake.lock` changes; nothing does that automatically. Every week or two:
+
+```sh
+nix flake update     # move flake.lock to the newest nixpkgs etc.
+just switch          # build it, look at the diff, live with it for a bit
+git commit -am "Update flake inputs" && git push
+```
 
 ### Add things
 
-```sh
-just search obsidian             # nixpkgs (pinned) + Flathub
-just new-role music "Music production"
-just new-user alice "Alice Smith"
-just new-host laptop2
-```
+`just search obsidian` searches nixpkgs (the pinned version) and Flathub.
 
-- **An app**: `just add NAME SCOPE` (or `just remove`). SCOPE is `base`
-  (every machine), `role/dev` (any role with a `.packages` list),
-  `user/jsm` (me only) or `host/NAME` (one machine). The lists are plain
-  text, one nixpkgs name per line (`kdePackages.kate`, `unstable.NAME`); a
-  misspelled name fails the build and names the file and line. Apps that need
-  settings or overrides (Vivaldi, Steam) stay in the role's `.nix` file.
+- **An app**: add its nixpkgs name (`just search`) to a package list, in
+  the file for who should get it:
+  - every machine: `environment.systemPackages` in `base/apps.nix`
+  - machines with a role: the same list in `roles/<role>.nix`
+  - one machine: `environment.systemPackages = [ pkgs.NAME ];` in
+    `hosts/<name>/default.nix`
+  - me only: `home.packages` in `users/jsm/apps.nix`
+
+  A misspelled name fails the build. For a newer version than stable has:
+  `unstable.NAME`. An app that Home Manager can also configure is turned on
+  with `programs.<app>.enable` instead (kitty, helix, git).
 - **A Flatpak** (only for what nixpkgs lacks): add it to
   `services.flatpak.packages` in the role it belongs to.
-- **A role**: `just new-role`, then add its name to hosts' imports.
-- **A person**: `just new-user`, then add `users.<name>` to hosts' imports.
-- **A host**: `just new-host`, then add it to the host table in `flake.nix`.
+- **A role**: a new file in `roles/` (copy a small one, e.g.
+  `roles/media.nix`), then add it to hosts' imports.
+- **A person**: copy `users/guest.nix`, then add the file to hosts' imports.
+- **A host**: copy a `hosts/<name>/` folder, set its disk, hardware and
+  `system.stateVersion`, and add its name to the host list in `flake.nix`.
 
-The `new-*` recipes stage the new file: flakes only see files git knows about.
+`git add` a new file before building: flakes only see files git knows about.
 
-Before committing: `just fmt` formats and lints (nixfmt; statix for
+Before committing: `nix fmt` formats and lints (nixfmt; statix for
 anti-patterns; deadnix for unused code). The linters fix what they find, so
-look at `git diff` afterwards. `just check` evaluates every host, checks formatting
-and lint, and runs the behavioral VM tests on a Linux builder with KVM.
+look at `git diff` afterwards. `nix flake check` evaluates every host, checks
+formatting and lint, and runs the VM test on a Linux builder with KVM.
 
 ## Help with the machine
 
@@ -254,11 +253,9 @@ For help with the computer ("add Obsidian", "why is the fan loud", "what
 changed in last night's update?"), start your agent in this repo: `claude`
 (or `codex`, `opencode`) in `~/nixos`. CLAUDE.md's "Helping with this
 machine" tells it how to work: investigate first, change only through the
-repo, try anything risky and ask "keep it?". It applies changes itself,
-passwordless but narrow: `just try|switch|revert|rollback` start four
-system units that only activate a system already built from `~/nixos`
-(`base/updates`), and a polkit rule allows exactly those for admins logged
-in locally. If one fails, it prints the unit's log. Claude's permissions here are in
+repo, build the change, and hand you the command to apply it (`just try` or
+`just switch`: they need your sudo password, which an agent doesn't have).
+Claude's permissions here are in
 `.claude/settings.json`: it always asks before commit, push, `sudo`, `rm -rf`,
 `git reset --hard`, and never reads SSH/GPG/sops keys or `.env` files.
 
@@ -325,32 +322,30 @@ What protects what, so the trade-offs are choices, not accidents:
 - **Boot**: the boot menu can't edit the kernel command line (that would be
   a root shell for anyone at the keyboard).
 - **Network**: inbound is closed by default. SSH is key-only, admins only,
-  no root, and its port is open only on fwdesktop and vm, where fail2ban
-  bans addresses that keep failing (never NetBird addresses). Local AI (Ollama, Open WebUI) is
+  no root. Its port is open to every network only on fwdesktop and vm,
+  where fail2ban bans addresses that keep failing (never NetBird
+  addresses); fw13 accepts SSH over NetBird only. Local AI (Ollama, Open WebUI) is
   reachable only over NetBird. Syncthing's port is open, but only devices I
   approve can connect. Its web page has no password, so it's off on the
   family PC, where other people log in.
 - **Root** has no password and can't log in, locally or over SSH; admins
   use sudo.
-- **My account is effectively root on my own machines**, on purpose (like
-  passwordless sudo): at the keyboard an admin applies `~/nixos` without a
-  password, so whatever can edit that repo can change the system; every
-  change is a git diff and undoable from the boot menu. Over SSH, root takes
-  the sudo password (the no-password rule is local only, Nix trusts only
-  root, nobody is in `podman`), with one exception: on hosts with the `dev`
-  role, admins are in `libvirtd` (for VMs without a password prompt), which
-  is root-equivalent.
+- **Admins** change the system with sudo and their password; nothing
+  applies a config without it. Nix trusts only root and nobody is in
+  `podman`, with one exception: on hosts with the `dev` role, admins are in
+  `libvirtd` (for VMs without a password prompt), which is root-equivalent.
 - **Everyone else** (family, guest): no admin rights, can't apply, can't sudo.
-- **Updates**: every machine builds whatever is on the `published` branch
-  on GitHub, so pushing there is root on all of them. Protect the GitHub
-  account like a root password (2FA, SSH keys).
+- **Updates**: every machine builds whatever is on the `main` branch on
+  GitHub, so pushing there is root on all of them. Protect the GitHub
+  account like a root password (2FA, SSH keys). `system.autoUpgrade`
+  doesn't check commit signatures, so this is the trust the setup rests on.
 - **Software comes from**: nixpkgs, the flake inputs pinned in `flake.lock`,
   and the binary caches in `nix.settings` (cache.nixos.org; numtide's on
   hosts with the `ai` role). A cache's key can vouch for any package, so each
   one is trusted like nixpkgs itself.
 - **Agents** (Claude Code): `.claude/settings.json` lets them read, build
-  and revert a try; applying a change (try, apply, rollback), commits,
-  pushes, sudo and fetching web pages ask me first.
+  a change; commits, pushes, sudo and fetching web pages ask me first, and
+  applying a change needs my sudo password.
 
 ## Installing
 
@@ -452,22 +447,14 @@ Same flow, booted from a USB stick, with these differences:
 - Then Secure Boot, a recovery key and TPM unlock, in that order (see Disk
   encryption above).
 
-`just check` also runs two VM tests (Linux with KVM): `machine-policy`
-(admin and guest rights, SSH exposure, laptop power, Home Manager) and
-`published-updates` (nightly staging, try/switch/revert/rollback, a failed
-update, booting the staged system). One alone:
-`nix build .#checks.x86_64-linux.published-updates`. `just publish` itself
-is tested by `bash base/updates/test-publish.sh` (in `nix develop`).
+`nix flake check` also runs a VM test (Linux with KVM): `machine-policy`
+(admin and guest rights, SSH exposure, laptop power, Home Manager). Alone:
+`nix build .#checks.x86_64-linux.machine-policy`.
 
 ## Open TODOs
 
-- [ ] Automatic updates need a `published` branch: run `just publish` once, then check
-  `just update` + `just update-status` on each machine. When fwdesktop is up: check its weekly
-  `nixos-publish-inputs` can push to GitHub without a prompt (SSH key, no passphrase prompt)
-
-- [ ] Updates: have machines refuse a `published` commit I didn't sign (git verify-commit
-  in `base/updates/build-published.sh`), so a GitHub compromise alone can't take them over
-- [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix), `nix flake update`, build, try, `just publish`
+- [ ] Automatic updates: after the first install, check `systemctl status nixos-upgrade` the next morning
+- [ ] Move to NixOS 27.05 before 26.11 support ends (2027-06-30): change the three `26.11`s in `flake.nix` (nixpkgs, home-manager, stylix; not `system.stateVersion` in the host files), `nix flake update`, build, try, commit, push
 - [ ] `my.disk.device`: `/dev/disk/by-id/...` on machines with more than one disk slot (fwdesktop; family?). fw13 keeps `/dev/nvme0n1` (one slot)
 - [x] Wi-Fi: Lucky and TCC (WPA3) declared in `users/jsm/network.nix`, both via ControlD; passwords in secrets (2026-11-29)
 - [ ] Secrets: decide whether account passwords move into sops (then `passwd` changes get reset on switch)

@@ -4,7 +4,7 @@
   inputs = {
     # Stable NixOS: security and bug fixes only, a new release every May and
     # November (change the three 26.11s below together). An update that fails
-    # to build changes nothing (base/updates).
+    # to build changes nothing (base/updates.nix).
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Rolling, like Arch: for the few packages wanted newer, as
     # pkgs.unstable.<name> (base/nix.nix).
@@ -56,48 +56,20 @@
     let
       inherit (nixpkgs) lib;
 
-      readPackages = import ./lib/read-packages.nix;
-
-      # Every module in a folder, by name: roles.laptop = ./roles/laptop.nix,
-      # users.jsm = ./users/jsm. Hosts import roles and users by these names.
-      byName =
-        dir:
-        lib.mapAttrs'
-          (file: _: {
-            name = lib.removeSuffix ".nix" file;
-            value = dir + "/${file}";
-          })
-          (
-            lib.filterAttrs (file: kind: kind == "directory" || lib.hasSuffix ".nix" file) (
-              builtins.readDir dir
-            )
-          );
-
-      # A host is base/ (what every machine gets) plus hosts/<name>/.
+      # A host is base/ (what every machine gets) plus hosts/<name>/, which
+      # imports the roles and users it wants. `specialArgs` lets any module
+      # ask for `inputs` (the flakes listed above).
       host =
         name:
         lib.nixosSystem {
-          specialArgs = {
-            inherit inputs readPackages;
-            roles = byName ./roles;
-            users = byName ./users;
-          };
+          specialArgs = { inherit inputs; };
           modules = [
-            inputs.home-manager.nixosModules.home-manager
-            inputs.stylix.nixosModules.stylix
             ./base
             ./hosts/${name}
-            (
-              { pkgs, ... }:
-              let
-                list = ./hosts + "/${name}/packages";
-              in
-              {
-                networking.hostName = lib.mkDefault name;
-                system.configurationRevision = self.rev or null;
-                environment.systemPackages = lib.optionals (builtins.pathExists list) (readPackages pkgs list);
-              }
-            )
+            {
+              networking.hostName = lib.mkDefault name;
+              system.configurationRevision = self.rev or null;
+            }
           ];
         };
 
@@ -144,10 +116,6 @@
       checks.x86_64-linux = {
         formatting = treefmt.config.build.check self;
         machine-policy = import ./tests/machine-policy.nix { inherit pkgs inputs; };
-        published-updates = import ./base/updates/test.nix {
-          inherit pkgs;
-          justfile = ./justfile;
-        };
       };
 
       # `nix develop` (or direnv) in this repo: the tools to manage it.

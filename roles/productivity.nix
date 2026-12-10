@@ -1,5 +1,5 @@
 # Office, notes, mail, books, backups.
-{ pkgs, readPackages, ... }:
+{ pkgs, ... }:
 let
   vorta-tray = pkgs.makeDesktopItem {
     name = "vorta-tray";
@@ -10,7 +10,17 @@ let
   };
 in
 {
-  environment.systemPackages = readPackages pkgs ./productivity.packages;
+  environment.systemPackages = with pkgs; [
+    libreoffice-qt
+    hunspell
+    hunspellDicts.en_US
+    calibre
+    libation # Audible library manager
+    thunderbird
+    obsidian
+    vorta
+    wait-for-repo # packages/wait-for-repo.nix
+  ];
 
   # Logseq: the Flatpak is Logseq's own build; nixpkgs' package depends on an
   # end-of-life Electron that nixpkgs refuses to build (marked insecure).

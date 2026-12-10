@@ -13,7 +13,7 @@
     ./desktop.nix # Plasma, audio, Bluetooth, printing, fonts, Flatpak
     ./apps.nix # browsers, terminal, players, KDE utilities
     ./theme.nix # one color scheme (Stylix)
-    ./updates # nightly updates; try/apply/revert/rollback
+    ./updates.nix # nightly updates from GitHub
     ./cleanup.nix # housekeeping, all in one place
   ];
 }
