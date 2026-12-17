@@ -10,7 +10,7 @@ in
 
   home-manager.users.${identity.username} = {
     home.packages = with pkgs; [
-      bat eza fastfetch fd fzf htop jq neovim ripgrep tree
+      bat eza fastfetch fd fzf htop jq neovim ripgrep tree zip unzip
     ];
     home.sessionPath = [ "$HOME/.cargo/bin" "$HOME/.local/bin" ];
     programs.zsh = {
