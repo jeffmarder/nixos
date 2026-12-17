@@ -1,8 +1,5 @@
-{ config, inputs, lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
-let
-  agents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-in
 {
   config = lib.mkIf config.my.features.development.enable {
     virtualisation.podman.enable = true;
@@ -11,13 +8,12 @@ in
       home.packages = with pkgs; [
         distrobox podman-compose skopeo gh lazygit just uv nodejs pnpm
         clojure babashka beamPackages.elixir zed-editor
-        agents.claude-code agents.codex agents.opencode agents.ccusage
+        claude-code codex opencode ccusage
       ];
       programs = {
         direnv.enable = true;
         herdr = {
           enable = true;
-          package = agents.herdr;
           mutableSettings = true;
           settings = {
             onboarding = false;

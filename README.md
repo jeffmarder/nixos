@@ -64,10 +64,9 @@ connection in the peer policy and provision an authorized SSH public key.
 tools. I group applications by what I use them for. A general-purpose chat
 client would belong to [productivity](modules/productivity.nix).
 
-Claude Code, Codex, OpenCode, ccusage and Herdr come from
-[llm-agents](https://github.com/numtide/llm-agents.nix).
-Run `nix flake update llm-agents` to update their pin independently of
-the system, then review the lock file and run the checks.
+Claude Code, Codex, OpenCode, ccusage and Herdr use the same nixpkgs
+revision as the rest of the system. I prefer cached builds and a single
+update cycle for these tools.
 
 The desktop opts into [local inference](modules/local-inference.nix) with
 `my.device.localInference.enable = true`. That supplies Vulkan builds of
