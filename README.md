@@ -185,6 +185,57 @@ I enabled Plymouth after the laptop switched graphics drivers halfway
 through the disk password prompt. The screen would flash and the cursor
 would jump. The default `bgrt` theme fixed that for me.
 
+### Trying GNOME or Ghostty at boot
+
+On the Framework 13 I can add both [experiments](experiments/fw13.nix)
+to the next boot menu without switching the running session.
+
+```sh
+nh os boot . -H fw13-experiments
+```
+
+After rebooting I choose an entry from the new generation in systemd-boot.
+All four choices use the same home directory.
+
+| Entry | Desktop | Terminal | Kernel |
+| --- | --- | --- | --- |
+| Default | Plasma | Kitty | Latest stable |
+| `(gnome)` | GNOME | Kitty | Latest stable |
+| `(ghostty)` | Plasma | Ghostty | Latest stable |
+| `(lts)` | Plasma | Kitty | LTS |
+
+To go back to Plasma I reboot and choose the default entry. From there,
+`nh os boot . -H fw13` leaves the two experiments out of the next
+generation. Earlier generations keep their own entries.
+
+### GNOME in the rehearsal guest
+
+`vm-gnome` extends the rehearsal guest with [one override](experiments/gnome.nix).
+The usual `vm` target still uses Plasma. I can build both systems without
+switching the machine I'm on.
+
+```sh
+nix build --no-link .#nixosConfigurations.vm.config.system.build.toplevel
+nix build --no-link .#nixosConfigurations.vm-gnome.config.system.build.toplevel
+```
+
+The [GNOME module](modules/gnome.nix) uses GDM and dynamic workspaces.
+It installs and enables Clipboard Indicator, AppIndicator support for
+tray icons and Blur my Shell. Only clipboard favorites persist across
+sessions. I set [GNOME Shell's animation duration factor](https://github.com/GNOME/gnome-shell/blob/51.1/js/ui/environment.js#L395-L400)
+to 0.85. I've left the dash and panel alone for this trial.
+
+Both desktops use `my.graphical.browser`. The browser check runs the
+Home Manager activation code in a temporary home and asks GIO which
+application handles HTML, HTTP and HTTPS. It also switches browsers
+and checks that an unrelated URL handler survives.
+
+On the laptop, GNOME gets the touchpad settings and the idle suspend
+choice on AC. The Framework charge limit applies under either desktop.
+The separate AC and battery performance profiles and automatic display
+scaling still use Plasma-specific settings. Kitty is installed in GNOME
+without assigning a launch shortcut.
+
 ### Trying Ghostty
 
 I use Kitty by default. The [Ghostty module](experiments/ghostty.nix)
@@ -194,8 +245,7 @@ overrides the terminal setting on the laptop. I can also add it as a
 | Command | Effect |
 | --- | --- |
 | `nh os switch . -H fw13-ghostty` | Switch to Ghostty |
-| `nh os switch . -H fw13-experiments` | Offer Ghostty at boot |
-| `nh os switch . -H fw13` | Return to Kitty and remove the Ghostty option from the new generation |
+| `nh os switch . -H fw13` | Return to Plasma and Kitty with the usual LTS fallback |
 
 The [graphical module](modules/graphical.nix) adds Flathub. I install and
 remove individual Flatpaks by hand.
@@ -446,6 +496,7 @@ nix eval --json .#nixosConfigurations.fw13.config.my
 nix eval --json .#nixosConfigurations.fwdesktop.config.my
 nix build --no-link .#checks.x86_64-linux.boot
 nix build --no-link .#checks.x86_64-linux.browser-defaults
+nix build --no-link .#checks.x86_64-linux.gnome
 nix build --no-link .#checks.x86_64-linux.display-scale
 nix build --no-link .#checks.x86_64-linux.secrets
 nix build --no-link .#nixosConfigurations.fw13.config.system.build.toplevel

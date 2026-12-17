@@ -3,6 +3,9 @@
 let
   inherit (fw13.pkgs) lib;
   devices = [ fw13 fwdesktop vm ];
+  gnome = system: system.extendModules { modules = [ ../experiments/gnome.nix ]; };
+  gnomeDevices = map gnome devices;
+  gnomeGuest = gnome vm;
   hasLine = file: line: builtins.elem line (lib.splitString "\n" file.text);
   hasPackage = home: name: builtins.any (pkg: (pkg.pname or "") == name) home.home.packages;
   personal = system: system.config.home-manager.users.${system.config.my.identity.username};
@@ -32,6 +35,7 @@ let
   };
   trialHome = personal trial;
   ghostty = trial.config.specialisation.ghostty.configuration;
+  gnomeBoot = trial.config.specialisation.gnome.configuration;
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
@@ -108,7 +112,60 @@ in
     ) devices;
     fw13.pkgs.runCommand "boot-check" { } "touch $out";
 
+  gnome =
+    let
+      check = system:
+        let
+          c = system.config;
+          home = personal system;
+          settings = home.dconf.settings;
+          shell = settings."org/gnome/shell";
+          enabled = map (id: id.value) shell.enabled-extensions.value;
+          extensions = with system.pkgs.gnomeExtensions; [
+            clipboard-indicator appindicator blur-my-shell
+          ];
+          laptop = c.my.device.type == "laptop";
+        in c.services.desktopManager.gnome.enable && c.services.displayManager.gdm.enable
+          && !c.services.desktopManager.plasma6.enable && !c.services.displayManager.sddm.enable
+          && !home.programs.plasma.enable && !(home.systemd.user.services ? display-scale)
+          && c.environment.sessionVariables.GNOME_SHELL_SLOWDOWN_FACTOR == "0.85"
+          && settings."org/gnome/mutter".dynamic-workspaces
+          && settings."org/gnome/shell/extensions/clipboard-indicator".cache-only-favorites
+          && !shell.disable-user-extensions
+          && builtins.all (ext: builtins.elem ext home.home.packages
+            && builtins.elem ext.extensionUuid enabled) extensions
+          && (settings ? "org/gnome/desktop/peripherals/touchpad") == laptop
+          && (settings ? "org/gnome/settings-daemon/plugins/power") == laptop
+          && (c.systemd.services ? framework-charge-limit) == laptop
+          && c.virtualisation.podman.enable && home.programs.vscodium.enable
+          && c.programs.steam.enable == c.my.gaming.enable
+          && c.virtualisation.libvirtd.enable == c.my.virtualization.enable
+          && c.services.ollama.enable == c.my.localInference.enable
+          && hasPackage home "kitty" && hasPackage home "dotwork";
+      laptopSettings = (personal (builtins.head gnomeDevices)).dconf.settings;
+      touchpad = laptopSettings."org/gnome/desktop/peripherals/touchpad";
+    in
+    assert builtins.all check gnomeDevices;
+    assert touchpad.natural-scroll && !touchpad.tap-to-click && touchpad.click-method == "fingers";
+    assert laptopSettings."org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type == "nothing";
+    assert gnomeGuest.config.services.qemuGuest.enable && gnomeGuest.config.services.spice-vdagentd.enable;
+    assert builtins.all (system:
+      system.config.services.displayManager.sddm.enable && !system.config.services.displayManager.gdm.enable
+      && !system.config.services.desktopManager.gnome.enable
+      && !(system.config.environment.sessionVariables ? GNOME_SHELL_SLOWDOWN_FACTOR)
+      && !((personal system).dconf.settings ? "org/gnome/shell")
+    ) devices;
+    vm.pkgs.runCommand "gnome-check" { } "touch $out";
+
   browser-defaults =
+    let
+      defaultBrowser = (personal vm).programs.plasma.configFile.kdeglobals.General.BrowserApplication.value;
+      alternate = if vm.config.my.graphical.browser == "firefox" then "vivaldi" else "firefox";
+      alternateDesktop = if alternate == "firefox" then "firefox.desktop" else "vivaldi-stable.desktop";
+      otherBrowser = gnomeGuest.extendModules {
+        modules = [ { my.graphical.browser = lib.mkForce alternate; } ];
+      };
+    in
     assert !(fw13Home.xdg.configFile ? "mimeapps.list");
     fw13.pkgs.runCommand "browser-defaults-check" { } ''
       export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/home/.config"
@@ -124,6 +181,22 @@ in
           grep -Fx "$key=${fw13Home.programs.plasma.configFile.kdeglobals.General.BrowserApplication.value}" "$file"
         done
       done
+      export XDG_CURRENT_DESKTOP=GNOME LC_ALL=C
+      export PATH="${vm.pkgs.vivaldi}/bin:${vm.config.programs.firefox.package}/bin:$PATH"
+      export XDG_DATA_DIRS="${vm.pkgs.vivaldi}/share:${vm.config.programs.firefox.package}/share"
+      check_browser() {
+        for key in text/html x-scheme-handler/http x-scheme-handler/https; do
+          actual=$(${fw13.pkgs.glib.bin}/bin/gio mime "$key")
+          [[ "''${actual%%$'\n'*}" == *": $1" ]] || { echo "$actual"; exit 1; }
+        done
+        grep -Fx 'x-scheme-handler/example=example.desktop' "$file"
+      }
+      ${(personal gnomeGuest).home.activation.browserDefaults.data}
+      check_browser ${defaultBrowser}
+      ${(personal otherBrowser).home.activation.browserDefaults.data}
+      check_browser ${alternateDesktop}
+      ${(personal vm).home.activation.browserDefaults.data}
+      check_browser ${defaultBrowser}
       touch "$out"
     '';
 
@@ -378,6 +451,13 @@ in
     assert vm.config.my.display.scale == null;
     assert ghostty.my.display.scale == fw13.config.my.display.scale;
     assert !(fw13.config.specialisation ? ghostty);
+    assert !(fw13.config.specialisation ? gnome);
+    assert trial.config.services.desktopManager.plasma6.enable;
+    assert ghostty.services.desktopManager.plasma6.enable;
+    assert gnomeBoot.services.desktopManager.gnome.enable && gnomeBoot.services.displayManager.gdm.enable;
+    assert !gnomeBoot.services.displayManager.sddm.enable && !gnomeBoot.services.desktopManager.plasma6.enable;
+    assert gnomeBoot.my.graphical.terminal == trial.config.my.graphical.terminal;
+    assert gnomeBoot.my.graphical.browser == trial.config.my.graphical.browser;
     assert trial.config.specialisation ? lts;
     assert trial.config.my.graphical.terminal == "kitty";
     assert ghostty.my.graphical.terminal == "ghostty";

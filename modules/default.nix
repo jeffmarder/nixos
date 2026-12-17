@@ -2,6 +2,7 @@
   imports = [
     ./graphical.nix
     ./plasma.nix
+    ./gnome.nix
     ./display.nix
     ./laptop.nix
     ./kitty.nix

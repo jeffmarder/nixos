@@ -54,6 +54,7 @@
     {
       nixosConfigurations = {
         inherit fw13 fwdesktop vm;
+        vm-gnome = vm.extendModules { modules = [ ./experiments/gnome.nix ]; };
         fw13-ghostty = fw13.extendModules { modules = [ ./experiments/ghostty.nix ]; };
         fw13-experiments = fw13.extendModules { modules = [ ./experiments/fw13.nix ]; };
       };

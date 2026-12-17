@@ -71,7 +71,7 @@ If I explicitly enable inference without support for the chosen backend, fail ev
 
 1. Capture current behavior before refactoring. Keep the existing flake targets, Ghostty experiment and LTS fallback working.
 2. Trace browser defaults, terminal selection, font sizes, touchpad behavior, power profiles and display scaling through the existing modules. Check what runs at login and during Home Manager activation, including the browser defaults in `modules/graphical.nix`. Keep common power services independent of the desktop and Framework charge control in the device module.
-3. Add a GNOME trial using the existing experiment pattern. Changing only `my.graphical.environment` should select either desktop on any target. Start with stock GNOME, my applications and my workflows. Let me try it before we decide what to customize.
+3. The `vm-gnome` trial changes only `my.graphical.environment`. Keep the shared browser, add clipboard history, tray icons and Blur my Shell, and shorten animations a little. Keep GNOME's dash and panel for now. An Ubuntu-style layout is a possibility to revisit after trying it.
 4. Verify what actually happens when I open a link, launch a terminal from a shortcut, move between workspaces or use fractional scaling. Installing a terminal and making a shortcut launch it are separate checks. Document any compromise that affects what I asked for. Keep KRunner settings local to Plasma and avoid extensions solely to imitate Plasma.
 
 ## Acceptance checks

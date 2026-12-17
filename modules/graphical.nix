@@ -10,7 +10,7 @@ in
 {
   options.my = {
     graphical = {
-      environment = lib.mkOption { type = lib.types.enum [ "plasma" ]; };
+      environment = lib.mkOption { type = lib.types.enum [ "plasma" "gnome" ]; };
       terminal = lib.mkOption { type = lib.types.enum [ "kitty" "ghostty" ]; };
       browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
     };
