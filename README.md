@@ -248,6 +248,11 @@ device, register its hardware and device modules in the flake.
 
 ## Trying a change
 
+For a quick app trial, the [desktop module](modules/desktop.nix) adds
+[Flathub](https://flathub.org/setup/NixOS) system-wide. Check it with
+`flatpak remotes --system`. I install and remove individual Flatpak apps
+manually. A rebuild leaves those choices alone.
+
 I use System Settings for occasional adjustments to unmanaged preferences.
 If I keep making the same change on several devices, I move it into the
 shared configuration.

@@ -13,7 +13,27 @@ in
     vivaldi brave google-chrome wl-clipboard vlc
   ];
   fonts.packages = with pkgs; [ noto-fonts noto-fonts-color-emoji jetbrains-mono hack-font ];
+
   services.flatpak.enable = true;
+  systemd.services.flathub = {
+    description = "Add Flathub to the system Flatpak installation";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    path = [ config.services.flatpak.package pkgs.gnugrep ];
+    serviceConfig = {
+      Type = "oneshot";
+      Restart = "on-failure";
+      RestartSec = "1min";
+    };
+    script = ''
+      # Flatpak fetches the remote file even with --if-not-exists. Keep repeat boots offline.
+      remotes=$(flatpak remotes --system --show-disabled --columns=name)
+      if ! grep -Fxq flathub <<< "$remotes"; then
+        flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      fi
+    '';
+  };
+
   security.rtkit.enable = true;
   services.pipewire = {
     enable = true;

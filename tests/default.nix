@@ -42,6 +42,21 @@ let
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
+  plasma =
+    assert builtins.all (system:
+      let
+        plasma = (personal system).programs.plasma;
+        kwin = plasma.configFile.kwinrc;
+        installed = map (pkg: pkg.pname or "") system.config.environment.systemPackages;
+      in !system.config.programs.kde-pim.enable
+        && lib.intersectLists installed [ "discover" "kmail" "kontact" "merkuro" "ktnef" ] == [ ]
+        && lib.hasInfix "plasma-apply-lookandfeel -a org.kde.breezetwilight.desktop"
+          plasma.startup.startupScript.apply_themes.text
+        && kwin.Desktops.Number.value == 4 && kwin.Desktops.Rows.value == 1
+        && kwin."Effect-overview".BorderActivate.value == 9
+    ) devices;
+    fw13.pkgs.runCommand "plasma-check" { } "touch $out";
+
   ssh =
     let
       withoutNetbird = fw13.extendModules {

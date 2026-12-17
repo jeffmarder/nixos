@@ -10,6 +10,9 @@ in
 {
   config = lib.mkIf (desktop.environment == "plasma") {
     services.desktopManager.plasma6.enable = true;
+    programs.kde-pim.enable = false;
+    environment.plasma6.excludePackages = [ pkgs.kdePackages.discover ];
+
     services.displayManager.sddm = {
       enable = true;
       wayland.enable = true;
@@ -21,6 +24,11 @@ in
 
     home-manager.users.${config.my.identity.username}.programs.plasma = {
       enable = true;
+      workspace.lookAndFeel = "org.kde.breezetwilight.desktop";
+      kwin.virtualDesktops = {
+        number = 4;
+        rows = 1;
+      };
       fonts = {
         general = font;
         menu = font;
@@ -29,6 +37,8 @@ in
         fixedWidth = font // { family = "Hack"; };
       };
       configFile = {
+        # KWin's ElectricNone keeps Overview available without a hot corner.
+        kwinrc."Effect-overview".BorderActivate = 9;
         kdeglobals.General = {
           TerminalApplication = desktop.terminal;
           TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
