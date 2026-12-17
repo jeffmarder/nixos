@@ -2,6 +2,7 @@
 
 {
   boot.kernelPackages = pkgs.linuxPackages_latest;
+  boot.plymouth.enable = true;
 
   services.scx-loader = {
     enable = true;
@@ -10,6 +11,7 @@
 
   specialisation.lts.configuration = {
     boot.kernelPackages = lib.mkForce pkgs.linuxPackages;
+    boot.plymouth.enable = lib.mkForce false;
     services.scx-loader.enable = lib.mkForce false;
   };
 }

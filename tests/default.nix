@@ -51,13 +51,18 @@ in
         inherit (system.config) boot services;
         lts = system.config.specialisation.lts.configuration;
       in boot.kernelPackages.kernel.version == system.pkgs.linuxPackages_latest.kernel.version
+        && boot.plymouth.enable && boot.plymouth.theme == "bgrt"
+        && builtins.elem "splash" boot.kernelParams
+        && builtins.elem "sysinit.target" boot.initrd.systemd.services.plymouth-start.wantedBy
         && services.scx-loader.enable
         && services.scx-loader.config.default_sched == "scx_lavd"
         && lts.boot.kernelPackages.kernel.version == system.pkgs.linuxPackages.kernel.version
+        && !lts.boot.plymouth.enable && !(builtins.elem "splash" lts.boot.kernelParams)
         && !lts.services.scx-loader.enable
         && !(lts.systemd.services ? scx_loader)
     ) [ fw13 fwdesktop ];
     assert !vm.config.services.scx-loader.enable;
+    assert !vm.config.boot.plymouth.enable;
     assert !(vm.config.specialisation ? lts);
     assert vm.config.boot.kernelPackages.kernel.version == vm.pkgs.linuxPackages.kernel.version;
     fw13.pkgs.runCommand "framework-kernel-check" { } "touch $out";

@@ -293,8 +293,9 @@ for the HX 370. The [Framework Desktop](hardware/framework-desktop.nix) uses
 the Ryzen AI Max 300 profile. Both import [nixos-hardware](https://github.com/NixOS/nixos-hardware)
 modules. Both [Frameworks](hardware/framework.nix) use the latest stable
 kernel in the pinned nixpkgs and start LAVD through `scx-loader` at boot.
-If either causes trouble, choose the same generation's `(lts)` entry in
-systemd-boot to use the LTS kernel and its default scheduler.
+Plymouth shows the graphical disk unlock prompt with its `bgrt` theme.
+For a text prompt, choose the same generation's `(lts)` entry in
+systemd-boot. It uses the LTS kernel and its default scheduler.
 
 The laptop alone sets the charge limit, fingerprint reader,
 touchpad and power profiles.
