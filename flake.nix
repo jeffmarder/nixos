@@ -30,7 +30,7 @@
   outputs =
     { nixpkgs, home-manager, ... }@inputs:
     let
-      device = name: hardware: nixpkgs.lib.nixosSystem {
+      device = name: module: nixpkgs.lib.nixosSystem {
         specialArgs = { inherit inputs; };
         modules = [
           home-manager.nixosModules.home-manager
@@ -38,14 +38,13 @@
           ./preferences.nix
           ./environment.nix
           ./modules
-          hardware
-          ./devices/${name}.nix
+          module
           { networking.hostName = nixpkgs.lib.mkDefault name; }
         ];
       };
-      fw13 = device "fw13" ./hardware/framework-13.nix;
-      fwdesktop = device "fwdesktop" ./hardware/framework-desktop.nix;
-      vm = device "vm" ./hardware/qemu.nix;
+      fw13 = device "fw13" ./devices/framework-13.nix;
+      fwdesktop = device "fwdesktop" ./devices/framework-desktop.nix;
+      vm = device "vm" ./devices/qemu.nix;
     in
     {
       nixosConfigurations = {

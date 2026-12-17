@@ -1,5 +1,5 @@
 { lib, ... }:
 
 {
-  my.desktop.terminal = lib.mkForce "ghostty";
+  my.graphical.terminal = lib.mkForce "ghostty";
 }

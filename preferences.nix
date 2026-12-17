@@ -1,6 +1,9 @@
 { lib, ... }:
 
 let
+  powerProfile = lib.mkOption {
+    type = lib.types.enum [ "power-saver" "balanced" "performance" ];
+  };
   optionalString = lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
@@ -19,7 +22,7 @@ in
       editor = lib.mkOption { type = lib.types.enum [ "helix" ]; };
     };
 
-    desktop = {
+    graphical = {
       environment = lib.mkOption { type = lib.types.enum [ "plasma" ]; };
       terminal = lib.mkOption { type = lib.types.enum [ "kitty" "ghostty" ]; };
       browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
@@ -27,12 +30,27 @@ in
       font.size = lib.mkOption { type = lib.types.ints.positive; };
     };
 
-    device = {
-      chargeLimit = lib.mkOption {
-        type = lib.types.nullOr (lib.types.ints.between 50 100);
-        default = null;
-        description = "Battery charge limit in percent.";
+    when.laptop = {
+      touchpad = {
+        clickMethod = lib.mkOption { type = lib.types.enum [ "buttonAreas" "clickfinger" ]; };
+        naturalScroll = lib.mkOption { type = lib.types.bool; };
+        tapToClick = lib.mkOption { type = lib.types.bool; };
       };
+      power = {
+        ac = powerProfile;
+        battery = powerProfile;
+        suspendOnAC = lib.mkOption { type = lib.types.bool; };
+        chargeLimit = lib.mkOption {
+          type = lib.types.nullOr (lib.types.ints.between 50 100);
+          default = null;
+          description = "Battery charge limit in percent on supported hardware.";
+        };
+      };
+    };
+
+    device = {
+      type = lib.mkOption { type = lib.types.enum [ "laptop" "desktop" "vm" ]; };
+      touchpadId = optionalString;
       fingerprint.enable = lib.mkEnableOption "fingerprint authentication";
       localInference.enable = lib.mkEnableOption "local inference on Vulkan-capable hardware";
 

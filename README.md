@@ -15,9 +15,9 @@ part of the NixOS switch.
 
 | Machine | Command |
 | --- | --- |
-| [Framework 13](devices/fw13.nix) | `nh os switch . -H fw13` |
-| [Framework Desktop](devices/fwdesktop.nix) | `nh os switch . -H fwdesktop` |
-| [QEMU guest](devices/vm.nix) | `nh os switch . -H vm` |
+| [Framework 13](devices/framework-13.nix) | `nh os switch . -H fw13` |
+| [Framework Desktop](devices/framework-desktop.nix) | `nh os switch . -H fwdesktop` |
+| [QEMU guest](devices/qemu.nix) | `nh os switch . -H vm` |
 
 If `nh` isn't installed yet, the flake provides it. On the laptop I'd run
 `nix run .#nh -- os switch . -H fw13`.
@@ -34,18 +34,24 @@ graphics support, then adds MangoHud to my account.
 
 [flake.nix](flake.nix) puts each machine together. [base.nix](base.nix)
 sets up the account and Home Manager. [preferences.nix](preferences.nix)
-declares the `my.*` options and [environment.nix](environment.nix) sets
-the ones I share across machines. [devices/](devices/) has the settings
-that vary by machine.
+declares the `my.*` options. Each file in [devices/](devices/) sets the
+device type and includes the hardware support for that model. The
+boot settings and disk layout are shared by all three targets.
+
+In [environment.nix](environment.nix) I set the browser, terminal and
+fonts under `my.graphical`. I keep my touchpad and power preferences
+under `my.when.laptop`. [laptop.nix](modules/laptop.nix) applies them
+when `my.device.type` is `"laptop"`. The [Framework 13 module](devices/framework-13.nix)
+supplies the touchpad ID and sets the charge limit with `framework-tool`.
 
 | To change | Start here |
 | --- | --- |
 | Shell, editor or Git | [core.nix](modules/core.nix), [helix.toml](modules/helix.toml) |
-| Browser, Plasma or display scaling | [desktop.nix](modules/desktop.nix), [plasma.nix](modules/plasma.nix), [display.nix](modules/display.nix) |
+| Browser, Plasma or display scaling | [graphical.nix](modules/graphical.nix), [plasma.nix](modules/plasma.nix), [display.nix](modules/display.nix) |
 | Development tools, containers or VMs | [development.nix](modules/development.nix), [virtualization.nix](modules/virtualization.nix) |
 | Desktop applications | [productivity.nix](modules/productivity.nix), [media.nix](modules/media.nix) |
 | Networking, VPNs or SSH access | [network.nix](modules/network.nix) |
-| Kernel, boot or disk layout | [framework.nix](hardware/framework.nix), [storage.nix](hardware/storage.nix) |
+| Kernel, boot or disk layout | [boot.nix](modules/boot.nix), [storage.nix](modules/storage.nix) |
 
 [modules/default.nix](modules/default.nix) has the full import list.
 
@@ -66,10 +72,10 @@ nix build .#wait-for-repo
 ## Hardware and boot
 
 Both machines use [nixos-hardware](https://github.com/NixOS/nixos-hardware).
-The [laptop](hardware/framework-13.nix) has an 80% charge limit, a
+The [laptop](devices/framework-13.nix) has an 80% charge limit, a
 fingerprint reader and separate power profiles for AC and battery.
 I use 170% scaling on its internal display and 200% on the
-[desktop](hardware/framework-desktop.nix). The display script runs at
+[desktop](devices/framework-desktop.nix). The display script runs at
 Wayland login and leaves the layout alone if it can't identify a single
 matching screen.
 
@@ -77,7 +83,7 @@ The desktop also runs [Ollama and llama.cpp](modules/local-inference.nix)
 with Vulkan support when either development or productivity is enabled.
 Ollama listens on localhost.
 
-Both Frameworks have two boot choices for each generation.
+All three targets have two boot choices for each generation.
 
 | systemd-boot entry | Kernel | Scheduler | Disk unlock |
 | --- | --- | --- | --- |
@@ -100,7 +106,7 @@ overrides the terminal setting on the laptop. I can also add it as a
 | `nh os switch . -H fw13-experiments` | Offer Ghostty at boot |
 | `nh os switch . -H fw13` | Return to Kitty and remove the Ghostty option from the new generation |
 
-The [desktop module](modules/desktop.nix) adds Flathub. I install and
+The [graphical module](modules/graphical.nix) adds Flathub. I install and
 remove individual Flatpaks by hand.
 
 ## Storage and snapshots
@@ -110,7 +116,7 @@ destroys its contents.** Check the target and your backups before a fresh
 install. The laptop configuration already points at `/dev/nvme0n1`.
 The desktop still has a placeholder. The VM uses `/dev/vda`.
 
-[storage.nix](hardware/storage.nix) creates a 2 GiB EFI partition and
+[storage.nix](modules/storage.nix) creates a 2 GiB EFI partition and
 uses the rest of the disk for Btrfs inside LUKS. Swap uses zram.
 
 | Btrfs subvolume | Mount | Purpose |
@@ -205,9 +211,9 @@ The encrypted file still exposes variable names. Keep it outside Git.
 
 ## Install in a VM
 
-I use [the VM target](hardware/qemu.nix) in virt-manager to test the
-encrypted install. It uses the same disk layout as the Frameworks.
-[The guest](devices/vm.nix) handles its own display scale and leaves
+I use [the VM target](devices/qemu.nix) in virt-manager to test the
+encrypted install. It uses the same boot settings and disk layout as the
+Frameworks. The guest handles its own display scale and leaves
 gaming and nested virtualization disabled. The steps below still need
 an end-to-end test on a fresh guest.
 
@@ -305,7 +311,7 @@ installer's temporary directory disappears on reboot.
 ```sh
 mkdir -p /mnt/etc/nixos
 cp -r flake.nix flake.lock base.nix environment.nix preferences.nix \
-  devices experiments hardware modules packages tests README.md /mnt/etc/nixos/
+  devices experiments modules packages tests README.md /mnt/etc/nixos/
 poweroff
 ```
 
@@ -344,7 +350,7 @@ nix flake check --no-build
 nix eval --json .#nixosConfigurations.vm.config.my
 nix eval --json .#nixosConfigurations.fw13.config.my
 nix eval --json .#nixosConfigurations.fwdesktop.config.my
-nix build --no-link .#checks.x86_64-linux.framework-kernel
+nix build --no-link .#checks.x86_64-linux.boot
 nix build --no-link .#checks.x86_64-linux.browser-defaults
 nix build --no-link .#checks.x86_64-linux.display-scale
 nix build --no-link .#checks.x86_64-linux.secrets

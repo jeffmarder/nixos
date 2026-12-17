@@ -11,7 +11,21 @@
       editor = "helix";
     };
 
-    desktop = {
+    when.laptop = {
+      touchpad = {
+        clickMethod = "clickfinger";
+        naturalScroll = true;
+        tapToClick = false;
+      };
+      power = {
+        ac = "balanced";
+        battery = "power-saver";
+        suspendOnAC = false;
+        chargeLimit = 80;
+      };
+    };
+
+    graphical = {
       environment = "plasma";
       browser = "vivaldi";
       terminal = "kitty";

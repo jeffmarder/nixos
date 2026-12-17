@@ -1,11 +1,11 @@
 { config, lib, pkgs, ... }:
 
 let
-  desktop = config.my.desktop;
+  graphical = config.my.graphical;
   browser = {
     vivaldi = "vivaldi-stable.desktop";
     firefox = "firefox.desktop";
-  }.${desktop.browser};
+  }.${graphical.browser};
 in
 {
   programs.firefox.enable = true;
@@ -44,7 +44,7 @@ in
 
   home-manager.users.${config.my.identity.username} = { lib, ... }: {
     programs.plasma.configFile.kdeglobals.General.BrowserApplication =
-      lib.mkIf (desktop.environment == "plasma") browser;
+      lib.mkIf (graphical.environment == "plasma") browser;
     # Applications register their own URL handlers in this file.
     home.activation.browserDefaults = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       for mime in text/html x-scheme-handler/http x-scheme-handler/https; do

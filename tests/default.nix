@@ -37,7 +37,12 @@ let
   trial = fw13.extendModules {
     modules = [
       ../experiments/fw13.nix
-      ({ lib, ... }: { my.desktop.font.size = lib.mkForce 14; })
+      ({ lib, ... }: {
+        my.graphical.font.size = lib.mkForce 14;
+        my.when.laptop.touchpad.tapToClick = lib.mkForce true;
+        my.when.laptop.power.battery = lib.mkForce "balanced";
+        my.when.laptop.power.chargeLimit = lib.mkForce 90;
+      })
     ];
   };
   trialHome = personal trial;
@@ -45,7 +50,33 @@ let
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
-  framework-kernel =
+  laptop =
+    let
+      plasma = system: (personal system).programs.plasma.configFile;
+      touchpad = system: (plasma system).kcminputrc."Libinput/${system.config.my.device.touchpadId}";
+      power = system: (plasma system).powerdevilrc;
+      charge = system: system.config.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
+    in
+    assert fw13.config.my.device.type == "laptop";
+    assert fwdesktop.config.my.device.type == "desktop" && vm.config.my.device.type == "vm";
+    assert (touchpad fw13).ClickMethod.value == 2 && (touchpad fw13).NaturalScroll.value;
+    assert !(touchpad fw13).TapToClick.value && (touchpad trial).TapToClick.value;
+    assert (power fw13)."AC/Performance".PowerProfile.value == "balanced";
+    assert (power fw13)."AC/SuspendAndShutdown".AutoSuspendAction.value == 0;
+    assert (power fw13)."Battery/Performance".PowerProfile.value == "power-saver";
+    assert (power trial)."Battery/Performance".PowerProfile.value == "balanced";
+    assert lib.hasSuffix "--charge-limit 80" (charge fw13);
+    assert lib.hasSuffix "--charge-limit 90" (charge trial);
+    assert builtins.all (system:
+      ((power system)."AC/Performance".PowerProfile.value or null) == null
+      && ((power system)."Battery/Performance".PowerProfile.value or null) == null
+      && ((power system)."AC/SuspendAndShutdown".AutoSuspendAction.value or null) == null
+      && !((plasma system).kcminputrc ? "Libinput/${fw13.config.my.device.touchpadId}")
+      && !(system.config.systemd.services ? framework-charge-limit)
+    ) [ fwdesktop vm ];
+    fw13.pkgs.runCommand "laptop-check" { } "touch $out";
+
+  boot =
     assert builtins.all (system:
       let
         inherit (system.config) boot services;
@@ -60,12 +91,8 @@ in
         && !lts.boot.plymouth.enable && !(builtins.elem "splash" lts.boot.kernelParams)
         && !lts.services.scx-loader.enable
         && !(lts.systemd.services ? scx_loader)
-    ) [ fw13 fwdesktop ];
-    assert !vm.config.services.scx-loader.enable;
-    assert !vm.config.boot.plymouth.enable;
-    assert !(vm.config.specialisation ? lts);
-    assert vm.config.boot.kernelPackages.kernel.version == vm.pkgs.linuxPackages.kernel.version;
-    fw13.pkgs.runCommand "framework-kernel-check" { } "touch $out";
+    ) devices;
+    fw13.pkgs.runCommand "boot-check" { } "touch $out";
 
   browser-defaults =
     assert !(fw13Home.xdg.configFile ? "mimeapps.list");
@@ -112,7 +139,7 @@ in
         && general.XftAntialias.value == rendering.antialiasing
         && general.XftHintStyle.value == "hint${rendering.hinting}"
         && general.XftSubPixel.value == rendering.subpixelRendering
-        && lib.hasPrefix "${system.config.my.desktop.font.family},9," general.smallestReadableFont.value
+        && lib.hasPrefix "${system.config.my.graphical.font.family},9," general.smallestReadableFont.value
         && !konsole.ShowPopups.value && !konsole.ShowBadges.value && !konsole.ShowInHistory.value
     ) devices;
     fw13.pkgs.runCommand "plasma-check" { } "touch $out";
@@ -222,8 +249,8 @@ in
     assert !(fw13Home.home.file ? ".oh-my-zsh");
     assert trial.config.networking.hostName == fw13.config.networking.hostName;
     assert ghostty.networking.hostName == fw13.config.networking.hostName;
-    assert fw13Home.programs.plasma.fonts.general.pointSize == fw13.config.my.desktop.font.size;
-    assert fwdesktopHome.programs.plasma.fonts.general.pointSize == fwdesktop.config.my.desktop.font.size;
+    assert fw13Home.programs.plasma.fonts.general.pointSize == fw13.config.my.graphical.font.size;
+    assert fwdesktopHome.programs.plasma.fonts.general.pointSize == fwdesktop.config.my.graphical.font.size;
     assert displayCommand fw13Home != displayCommand fwdesktopHome;
     assert fw13.config.services.fprintd.enable == fw13.config.my.device.fingerprint.enable;
     # The essentials stay available with every optional workflow disabled.
@@ -256,8 +283,8 @@ in
     assert !(builtins.elem "libvirtd" reduced.config.users.users.${reduced.config.my.identity.username}.extraGroups);
     assert !(fw13.config.specialisation ? ghostty);
     assert trial.config.specialisation ? lts;
-    assert trial.config.my.desktop.terminal == "kitty";
-    assert ghostty.my.desktop.terminal == "ghostty";
+    assert trial.config.my.graphical.terminal == "kitty";
+    assert ghostty.my.graphical.terminal == "ghostty";
     assert fw13Home.systemd.user.services ? display-scale;
     assert ghosttyHome.programs.plasma.configFile.kdeglobals.General.TerminalApplication.value == "ghostty";
     fw13.pkgs.runCommand "environment-check" { } "touch $out";

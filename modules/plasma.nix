@@ -1,10 +1,10 @@
 { config, lib, pkgs, ... }:
 
 let
-  desktop = config.my.desktop;
+  graphical = config.my.graphical;
   font = {
-    family = desktop.font.family;
-    pointSize = desktop.font.size;
+    family = graphical.font.family;
+    pointSize = graphical.font.size;
   };
   rendering = {
     antialiasing = true;
@@ -13,7 +13,7 @@ let
   };
 in
 {
-  config = lib.mkIf (desktop.environment == "plasma") {
+  config = lib.mkIf (graphical.environment == "plasma") {
     services.desktopManager.plasma6.enable = true;
     programs.kde-pim.enable = false;
     environment.plasma6.excludePackages = [ pkgs.kdePackages.discover ];
@@ -62,8 +62,8 @@ in
             XftAntialias = rendering.antialiasing;
             XftHintStyle = "hint${rendering.hinting}";
             XftSubPixel = rendering.subpixelRendering;
-            TerminalApplication = desktop.terminal;
-            TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
+            TerminalApplication = graphical.terminal;
+            TerminalService = if graphical.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
           };
           plasmanotifyrc."Applications/org.kde.konsole" = {
             ShowBadges = false;

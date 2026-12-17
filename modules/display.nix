@@ -2,7 +2,7 @@
 
 let
   display = config.my.device.display;
-  enable = config.my.desktop.environment == "plasma" && display.scale != null;
+  enable = config.my.graphical.environment == "plasma" && display.scale != null;
   applyScale = pkgs.writeShellApplication {
     name = "apply-display-scale";
     runtimeInputs = [ pkgs.kdePackages.libkscreen pkgs.jq ];

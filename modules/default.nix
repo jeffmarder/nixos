@@ -1,8 +1,9 @@
 {
   imports = [
-    ./desktop.nix
+    ./graphical.nix
     ./plasma.nix
     ./display.nix
+    ./laptop.nix
     ./kitty.nix
     ./ghostty.nix
     ./core.nix
@@ -15,6 +16,8 @@
     ./gaming.nix
     ./virtualization.nix
 
+    ./boot.nix
+    ./storage.nix
     ./network.nix
     ./snapshots.nix
     ./system.nix

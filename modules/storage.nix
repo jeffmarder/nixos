@@ -16,10 +16,6 @@ in
   };
 
   config = {
-    boot.loader.systemd-boot = {
-      enable = true;
-      configurationLimit = 15;
-    };
     boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "usb_storage" "sd_mod" "usbhid" ];
     hardware.enableRedistributableFirmware = true;
     zramSwap.enable = true;
