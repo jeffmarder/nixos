@@ -6,6 +6,11 @@ let
     family = desktop.font.family;
     pointSize = desktop.font.size;
   };
+  rendering = {
+    antialiasing = true;
+    hinting = "full";
+    subpixelRendering = "rgb";
+  };
 in
 {
   config = lib.mkIf (desktop.environment == "plasma") {
@@ -22,62 +27,75 @@ in
       krdc okular spectacle yakuake isoimagewriter
     ];
 
-    home-manager.users.${config.my.identity.username}.programs.plasma = {
-      enable = true;
-      workspace = {
-        lookAndFeel = "org.kde.breezetwilight.desktop";
-        cursor.cursorFeedback = "None";
-      };
-      kwin.virtualDesktops = {
-        number = 4;
-        rows = 1;
-      };
-      fonts = {
-        general = font;
-        menu = font;
-        toolbar = font;
-        windowTitle = font;
-        fixedWidth = font // { family = "Hack"; };
-      };
-      configFile = {
-        # KWin's ElectricNone keeps Overview available without a hot corner.
-        kwinrc."Effect-overview".BorderActivate = 9;
-        kdeglobals.KDE.AnimationDurationFactor = 0.75;
-        dolphinrc.General = {
-          HomeUrl = config.users.users.${config.my.identity.username}.home;
-          RememberOpenedTabs = false;
-          GlobalViewProps = false;
-          DynamicView = true;
+    home-manager.users.${config.my.identity.username} = {
+      fonts.fontconfig = rendering;
+
+      programs.plasma = {
+        enable = true;
+        workspace = {
+          lookAndFeel = "org.kde.breezetwilight.desktop";
+          cursor.cursorFeedback = "None";
         };
-        kdeglobals.General = {
-          TerminalApplication = desktop.terminal;
-          TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
+        kwin.virtualDesktops = {
+          number = 4;
+          rows = 1;
         };
-        kded5rc = {
-          "Module-browserintegrationreminder".autoload = false;
-          "Module-device_automounter".autoload = false;
+        fonts = {
+          general = font;
+          menu = font;
+          toolbar = font;
+          windowTitle = font;
+          fixedWidth = font // { family = "Hack"; };
+          small = font // { pointSize = 9; };
         };
-        krunnerrc = {
-          General = {
-            FreeFloating = true;
-            RetainPriorSearch = false;
-            historyBehavior = "Disabled";
+        configFile = {
+          # KWin's ElectricNone keeps Overview available without a hot corner.
+          kwinrc."Effect-overview".BorderActivate = 9;
+          kdeglobals.KDE.AnimationDurationFactor = 0.75;
+          dolphinrc.General = {
+            HomeUrl = config.users.users.${config.my.identity.username}.home;
+            RememberOpenedTabs = false;
+            GlobalViewProps = false;
+            DynamicView = true;
           };
-          PlasmaRunnerManager.migrated = true;
-          Plugins = {
-            baloosearchEnabled = true;
-            browserhistoryEnabled = false;
-            browsertabsEnabled = false;
-            krunner_appstreamEnabled = false;
-            krunner_bookmarksrunnerEnabled = false;
-            krunner_katesessionsEnabled = false;
-            krunner_konsoleprofilesEnabled = false;
-            krunner_recentdocumentsEnabled = false;
-            krunner_webshortcutsEnabled = false;
-            "org.kde.activities2Enabled" = false;
+          kdeglobals.General = {
+            XftAntialias = rendering.antialiasing;
+            XftHintStyle = "hint${rendering.hinting}";
+            XftSubPixel = rendering.subpixelRendering;
+            TerminalApplication = desktop.terminal;
+            TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
           };
-          "Plugins/Favorites".plugins =
-            "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
+          plasmanotifyrc."Applications/org.kde.konsole" = {
+            ShowBadges = false;
+            ShowInHistory = false;
+            ShowPopups = false;
+          };
+          kded5rc = {
+            "Module-browserintegrationreminder".autoload = false;
+            "Module-device_automounter".autoload = false;
+          };
+          krunnerrc = {
+            General = {
+              FreeFloating = true;
+              RetainPriorSearch = false;
+              historyBehavior = "Disabled";
+            };
+            PlasmaRunnerManager.migrated = true;
+            Plugins = {
+              baloosearchEnabled = true;
+              browserhistoryEnabled = false;
+              browsertabsEnabled = false;
+              krunner_appstreamEnabled = false;
+              krunner_bookmarksrunnerEnabled = false;
+              krunner_katesessionsEnabled = false;
+              krunner_konsoleprofilesEnabled = false;
+              krunner_recentdocumentsEnabled = false;
+              krunner_webshortcutsEnabled = false;
+              "org.kde.activities2Enabled" = false;
+            };
+            "Plugins/Favorites".plugins =
+              "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
+          };
         };
       };
     };

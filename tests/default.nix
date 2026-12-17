@@ -45,7 +45,11 @@ in
   plasma =
     assert builtins.all (system:
       let
-        plasma = (personal system).programs.plasma;
+        home = personal system;
+        plasma = home.programs.plasma;
+        general = plasma.configFile.kdeglobals.General;
+        rendering = home.fonts.fontconfig;
+        konsole = plasma.configFile.plasmanotifyrc."Applications/org.kde.konsole";
         kwin = plasma.configFile.kwinrc;
         dolphin = plasma.configFile.dolphinrc.General;
         installed = map (pkg: pkg.pname or "") system.config.environment.systemPackages;
@@ -57,9 +61,15 @@ in
         && kwin."Effect-overview".BorderActivate.value == 9
         && !plasma.configFile.klaunchrc.FeedbackStyle.BusyCursor.value
         && plasma.configFile.kdeglobals.KDE.AnimationDurationFactor.value == 0.75
-        && dolphin.HomeUrl.value == (personal system).home.homeDirectory
+        && dolphin.HomeUrl.value == home.home.homeDirectory
         && !dolphin.RememberOpenedTabs.value && !dolphin.GlobalViewProps.value
         && dolphin.DynamicView.value
+        && rendering.enable && rendering.configFile.rendering.enable
+        && general.XftAntialias.value == rendering.antialiasing
+        && general.XftHintStyle.value == "hint${rendering.hinting}"
+        && general.XftSubPixel.value == rendering.subpixelRendering
+        && lib.hasPrefix "${system.config.my.desktop.font.family},9," general.smallestReadableFont.value
+        && !konsole.ShowPopups.value && !konsole.ShowBadges.value && !konsole.ShowInHistory.value
     ) devices;
     fw13.pkgs.runCommand "plasma-check" { } "touch $out";
 
