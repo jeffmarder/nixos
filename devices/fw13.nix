@@ -6,5 +6,6 @@
     };
     chargeLimit = 80;
     fingerprint.enable = true;
+    disk = "/dev/nvme0n1";
   };
 }
