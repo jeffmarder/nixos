@@ -1,7 +1,9 @@
 { config, lib, pkgs, ... }:
 
 {
-  config = lib.mkIf config.my.features.gaming.enable {
+  options.my.gaming.enable = lib.mkEnableOption "gaming";
+
+  config = lib.mkIf config.my.gaming.enable {
     programs.steam.enable = true;
     programs.gamemode.enable = true;
     hardware.graphics.enable32Bit = true;

@@ -3,8 +3,8 @@
 let
   graphical = config.my.graphical;
   font = {
-    family = graphical.font.family;
-    pointSize = graphical.font.size;
+    family = config.my.plasma.font.family;
+    pointSize = config.my.plasma.font.size;
   };
   rendering = {
     antialiasing = true;
@@ -13,6 +13,11 @@ let
   };
 in
 {
+  options.my.plasma.font = {
+    family = lib.mkOption { type = lib.types.str; };
+    size = lib.mkOption { type = lib.types.ints.positive; };
+  };
+
   config = lib.mkIf (graphical.environment == "plasma") {
     services.desktopManager.plasma6.enable = true;
     programs.kde-pim.enable = false;

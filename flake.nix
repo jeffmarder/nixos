@@ -35,16 +35,21 @@
         modules = [
           home-manager.nixosModules.home-manager
           ./base.nix
-          ./preferences.nix
           ./environment.nix
           ./modules
           module
-          { networking.hostName = nixpkgs.lib.mkDefault name; }
+          {
+            my.device.id = name;
+            networking.hostName = nixpkgs.lib.mkDefault name;
+          }
         ];
       };
       fw13 = device "fw13" ./devices/framework-13.nix;
       fwdesktop = device "fwdesktop" ./devices/framework-desktop.nix;
-      vm = device "vm" ./devices/qemu.nix;
+      vm = device "vm" {
+        imports = [ ./devices/qemu.nix ];
+        my.policy.rehearsal = true;
+      };
     in
     {
       nixosConfigurations = {

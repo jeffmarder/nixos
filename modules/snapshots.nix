@@ -3,6 +3,8 @@
 {
   imports = [ inputs.rewind.nixosModules.default ];
 
+  options.my.system.snapshots.enable = lib.mkEnableOption "hourly home snapshots";
+
   config = lib.mkIf config.my.system.snapshots.enable {
     # Browse and restore earlier versions of files from the home snapshots.
     programs.rewind.enable = true;

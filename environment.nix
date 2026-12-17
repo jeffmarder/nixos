@@ -1,4 +1,11 @@
+{ config, ... }:
+
+let
+  inherit (config.my) device policy;
+in
 {
+  hardware.bluetooth.enable = true;
+
   my = {
     identity = {
       username = "jsm";
@@ -21,7 +28,10 @@
         ac = "balanced";
         battery = "power-saver";
         suspendOnAC = false;
-        chargeLimit = 80;
+        chargeLimit = {
+          value = 80;
+          allowOmission = true;
+        };
       };
     };
 
@@ -29,18 +39,23 @@
       environment = "plasma";
       browser = "vivaldi";
       terminal = "kitty";
+    };
 
+    plasma = {
       font.family = "Noto Sans";
       font.size = 11;
     };
 
-    features = {
-      development.enable = true;
-      virtualization.enable = true;
-      productivity.enable = true;
-      media.enable = true;
-      gaming.enable = true;
-    };
+    terminal.font.size = 11;
+
+    display.scale = {
+      fw13 = 1.7;
+      fwdesktop = 2.0;
+    }.${device.id} or null;
+
+    gaming.enable = !policy.rehearsal;
+    localInference.enable = builtins.elem device.id [ "fwdesktop" ];
+    virtualization.enable = !policy.rehearsal;
 
     network = {
       netbird.enable = true;
@@ -49,7 +64,6 @@
     };
 
     system = {
-      bluetooth.enable = true;
       printing.enable = true;
       snapshots.enable = true;
     };

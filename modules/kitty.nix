@@ -5,7 +5,7 @@
     home.packages = [ pkgs.kitty ];
     xdg.configFile = {
       "kitty/kitty.conf".text = ''
-        font_size ${toString config.my.graphical.font.size}
+        font_size ${toString config.my.terminal.font.size}
         cursor_blink_interval 0
         enable_audio_bell no
         include current-theme.conf

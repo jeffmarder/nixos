@@ -25,24 +25,71 @@ If `nh` isn't installed yet, the flake provides it. On the laptop I'd run
 If you're using this as a starting point, review [the account settings](#account-and-ssh)
 and [the target disk](#storage-and-snapshots) first.
 
+## How I decide where a setting belongs
+
+Someone who knows NixOS should already know how to use this system.
+Before adding an abstraction I ask what it lets me express that ordinary
+Nix doesn't already express clearly. If I can't say, I leave it out.
+
+1. Where else should this change follow me? Kitty and Ghostty share a
+   font size. Plasma owns its workspace layout on every machine.
+2. What needs to change on another device? Usually nothing. When it
+   does, I write the condition alongside the choice in the module.
+3. What am I willing to accept if the device can't do it? I allow a
+   missing charge limit with a warning. I want an error if I request
+   local inference on a machine without the required backend.
+
+A module should bring its own interface with it. For example,
+[gaming.nix](modules/gaming.nix) declares `my.gaming.enable` and puts
+Steam, GameMode and MangoHud behind it. To add a workflow I import
+its module in [modules/default.nix](modules/default.nix) and make my
+choice in [environment.nix](environment.nix). To remove it entirely,
+I remove the import and its settings together. Nix catches leftover
+assignments. To just turn gaming off I set `my.gaming.enable = false;`.
+
 ## Where things live
 
 Most of what I change is in [modules/](modules/). I keep the NixOS and
-Home Manager settings for a given program together. For example,
-[gaming.nix](modules/gaming.nix) enables Steam, GameMode and 32-bit
-graphics support, then adds MangoHud to my account.
+Home Manager settings for a given program together. Adding a development tool is usually one line in
+[development.nix](modules/development.nix).
+
+I use the development, productivity and media modules on every machine.
+The [flake](flake.nix) marks my install guest with `my.policy.rehearsal`.
+In [environment.nix](environment.nix) I use that policy to leave gaming
+and VM hosting out of the rehearsal. The guest still gets Podman and
+the rest of my development tools. I can check both choices with
+
+```sh
+nix eval --offline --json .#nixosConfigurations.vm.config.my --apply 'my: { inherit (my) gaming virtualization; }'
+```
 
 [flake.nix](flake.nix) puts each machine together. [base.nix](base.nix)
-sets up the account and Home Manager. [preferences.nix](preferences.nix)
-declares the `my.*` options. Each file in [devices/](devices/) sets the
+sets up the account, Home Manager and the shared device and policy options.
+Each file in [devices/](devices/) sets the
 device type and includes the hardware support for that model. The
 boot settings and disk layout are shared by all three targets.
 
-In [environment.nix](environment.nix) I set the browser, terminal and
-fonts under `my.graphical`. I keep my touchpad and power preferences
+In [environment.nix](environment.nix) I choose the browser and terminal
+under `my.graphical` and the Plasma fonts under `my.plasma.font`.
+I keep my touchpad and power preferences
 under `my.when.laptop`. [laptop.nix](modules/laptop.nix) applies them
 when `my.device.type` is `"laptop"`. The [Framework 13 module](devices/framework-13.nix)
 supplies the touchpad ID and sets the charge limit with `framework-tool`.
+
+Kitty and Ghostty share `my.terminal.font.size`. I set it to 11 everywhere.
+Changing it leaves the Plasma fonts alone. If I wanted a different size
+on devices with a configured display scale, I could use `config.my.display.scale`
+inside the `my` block in `environment.nix`.
+
+```nix
+terminal.font.size = if config.my.display.scale == null then 12 else 13;
+```
+
+Either way, I can check the size the terminal gets before rebuilding.
+
+```sh
+nix eval --offline .#nixosConfigurations.fw13.config.my.terminal.font.size
+```
 
 | To change | Start here |
 | --- | --- |
@@ -74,14 +121,58 @@ nix build .#wait-for-repo
 Both machines use [nixos-hardware](https://github.com/NixOS/nixos-hardware).
 The [laptop](devices/framework-13.nix) has an 80% charge limit, a
 fingerprint reader and separate power profiles for AC and battery.
-I use 170% scaling on its internal display and 200% on the
-[desktop](devices/framework-desktop.nix). The display script runs at
+I choose 170% scaling for its internal display and 200% for the desktop
+in `my.display.scale` in [environment.nix](environment.nix). The device
+files identify the displays by connector or resolution. The display script runs at
 Wayland login and leaves the layout alone if it can't identify a single
 matching screen.
 
-The desktop also runs [Ollama and llama.cpp](modules/local-inference.nix)
-with Vulkan support when either development or productivity is enabled.
-Ollama listens on localhost.
+I set `my.when.laptop.power.chargeLimit` to
+`{ value = 80; allowOmission = true; }`. On a laptop without charge
+control I get a warning and keep my other power settings. A plain
+`80` requires support. Setting the limit to `null` leaves charging
+alone without a warning.
+
+I can try removing support from the laptop without changing any files.
+The request stays at 80, the effective limit becomes `null` and the
+warnings explain why.
+
+```sh
+nix eval --offline --json .#nixosConfigurations.fw13 --apply '
+  system: let
+    trial = system.extendModules {
+      modules = [ ({ lib, ... }: { my.device.capabilities.chargeControl = lib.mkForce false; }) ];
+    };
+    c = trial.config;
+  in {
+    request = c.my.when.laptop.power.chargeLimit;
+    supported = c.my.device.capabilities.chargeControl;
+    effective = c.my.effective.chargeLimit;
+    inherit (c) warnings;
+  }'
+```
+
+Both Frameworks declare Vulkan inference support. I run
+[Ollama and llama.cpp](modules/local-inference.nix) only on the desktop.
+Ollama listens on localhost and leaves the firewall alone. To opt the
+laptop in too, I'd change the list in `my.localInference.enable`
+in [environment.nix](environment.nix) to `[ "fwdesktop" "fw13" ]`.
+Experiments share their base device's ID.
+
+I can see which devices I've opted in, which report support and where
+Ollama is enabled with
+
+```sh
+nix eval --offline --json .#nixosConfigurations --apply '
+  builtins.mapAttrs (_: system: let c = system.config; in {
+    requested = c.my.localInference.enable;
+    supported = c.my.device.capabilities.vulkanInference;
+    enabled = c.services.ollama.enable;
+  })'
+```
+
+Requesting inference without declared support fails the NixOS system
+evaluation. Reading individual options alone doesn't run that assertion.
 
 All three targets have two boot choices for each generation.
 
@@ -213,8 +304,8 @@ The encrypted file still exposes variable names. Keep it outside Git.
 
 I use [the VM target](devices/qemu.nix) in virt-manager to test the
 encrypted install. It uses the same boot settings and disk layout as the
-Frameworks. The guest handles its own display scale and leaves
-gaming and nested virtualization disabled. The steps below still need
+Frameworks. The guest handles its own display scale. I leave Steam
+and libvirt hosting out of this rehearsal. The steps below still need
 an end-to-end test on a fresh guest.
 
 Create an x86-64 guest with UEFI, Secure Boot off, a network connection
@@ -310,7 +401,7 @@ installer's temporary directory disappears on reboot.
 
 ```sh
 mkdir -p /mnt/etc/nixos
-cp -r flake.nix flake.lock base.nix environment.nix preferences.nix \
+cp -r flake.nix flake.lock base.nix environment.nix \
   devices experiments modules packages tests README.md /mnt/etc/nixos/
 poweroff
 ```
@@ -347,6 +438,9 @@ identifiers and build links out of Git.
 
 ```sh
 nix flake check --no-build
+nix build --no-link .#checks.x86_64-linux.workflows
+nix build --no-link .#checks.x86_64-linux.local-inference
+nix build --no-link .#checks.x86_64-linux.laptop
 nix eval --json .#nixosConfigurations.vm.config.my
 nix eval --json .#nixosConfigurations.fw13.config.my
 nix eval --json .#nixosConfigurations.fwdesktop.config.my

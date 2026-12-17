@@ -8,50 +8,61 @@ let
   }.${graphical.browser};
 in
 {
-  programs.firefox.enable = true;
-  environment.systemPackages = with pkgs; [
-    vivaldi brave google-chrome wl-clipboard vlc
-  ];
-  fonts.packages = with pkgs; [ noto-fonts noto-fonts-color-emoji jetbrains-mono hack-font ];
-
-  services.flatpak.enable = true;
-  systemd.services.flathub = {
-    description = "Add Flathub to the system Flatpak installation";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network-online.target" ];
-    path = [ config.services.flatpak.package pkgs.gnugrep ];
-    serviceConfig = {
-      Type = "oneshot";
-      Restart = "on-failure";
-      RestartSec = "1min";
+  options.my = {
+    graphical = {
+      environment = lib.mkOption { type = lib.types.enum [ "plasma" ]; };
+      terminal = lib.mkOption { type = lib.types.enum [ "kitty" "ghostty" ]; };
+      browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
     };
-    script = ''
-      # Flatpak fetches the remote file even with --if-not-exists. Keep repeat boots offline.
-      remotes=$(flatpak remotes --system --show-disabled --columns=name)
-      if ! grep -Fxq flathub <<< "$remotes"; then
-        flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      fi
-    '';
+    terminal.font.size = lib.mkOption { type = lib.types.ints.positive; };
   };
 
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-  };
+  config = {
+    programs.firefox.enable = true;
+    environment.systemPackages = with pkgs; [
+      vivaldi brave google-chrome wl-clipboard vlc
+    ];
+    fonts.packages = with pkgs; [ noto-fonts noto-fonts-color-emoji jetbrains-mono hack-font ];
 
-  home-manager.users.${config.my.identity.username} = { lib, ... }: {
-    programs.plasma.configFile.kdeglobals.General.BrowserApplication =
-      lib.mkIf (graphical.environment == "plasma") browser;
-    # Applications register their own URL handlers in this file.
-    home.activation.browserDefaults = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      for mime in text/html x-scheme-handler/http x-scheme-handler/https; do
-        run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 \
-          --file "$HOME/.config/mimeapps.list" --group 'Default Applications' \
-          --key "$mime" ${lib.escapeShellArg browser}
-      done
-    '';
+    services.flatpak.enable = true;
+    systemd.services.flathub = {
+      description = "Add Flathub to the system Flatpak installation";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network-online.target" ];
+      path = [ config.services.flatpak.package pkgs.gnugrep ];
+      serviceConfig = {
+        Type = "oneshot";
+        Restart = "on-failure";
+        RestartSec = "1min";
+      };
+      script = ''
+        # Flatpak fetches the remote file even with --if-not-exists. Keep repeat boots offline.
+        remotes=$(flatpak remotes --system --show-disabled --columns=name)
+        if ! grep -Fxq flathub <<< "$remotes"; then
+          flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        fi
+      '';
+    };
+
+    security.rtkit.enable = true;
+    services.pipewire = {
+      enable = true;
+      alsa.enable = true;
+      alsa.support32Bit = true;
+      pulse.enable = true;
+    };
+
+    home-manager.users.${config.my.identity.username} = { lib, ... }: {
+      programs.plasma.configFile.kdeglobals.General.BrowserApplication =
+        lib.mkIf (graphical.environment == "plasma") browser;
+      # Applications register their own URL handlers in this file.
+      home.activation.browserDefaults = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        for mime in text/html x-scheme-handler/http x-scheme-handler/https; do
+          run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 \
+            --file "$HOME/.config/mimeapps.list" --group 'Default Applications' \
+            --key "$mime" ${lib.escapeShellArg browser}
+        done
+      '';
+    };
   };
 }

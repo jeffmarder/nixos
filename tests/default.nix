@@ -9,36 +9,21 @@ let
   displayCommand = home: builtins.head home.systemd.user.services.display-scale.Service.ExecStart;
   fw13Home = personal fw13;
   fwdesktopHome = personal fwdesktop;
-  reduced = fw13.extendModules {
-    modules = [
-      ({ lib, ... }: {
-        my.features.gaming.enable = lib.mkForce false;
-        my.features.development.enable = lib.mkForce false;
-        my.features.productivity.enable = lib.mkForce false;
-        my.features.media.enable = lib.mkForce false;
-        my.features.virtualization.enable = lib.mkForce false;
-      })
-    ];
-  };
-  reducedHome = personal reduced;
   withoutDevelopment = fwdesktop.extendModules {
-    modules = [ ({ lib, ... }: { my.features.development.enable = lib.mkForce false; }) ];
+    modules = [ { disabledModules = [ ../modules/development.nix ]; } ];
   };
   withoutProductivity = fwdesktop.extendModules {
-    modules = [ ({ lib, ... }: { my.features.productivity.enable = lib.mkForce false; }) ];
+    modules = [ { disabledModules = [ ../modules/productivity.nix ]; } ];
   };
   withoutMedia = fwdesktop.extendModules {
-    modules = [ ({ lib, ... }: { my.features.media.enable = lib.mkForce false; }) ];
-  };
-  withoutEither = withoutDevelopment.extendModules {
-    modules = [ ({ lib, ... }: { my.features.productivity.enable = lib.mkForce false; }) ];
+    modules = [ { disabledModules = [ ../modules/media.nix ]; } ];
   };
   hasLlama = system: builtins.elem system.pkgs.llama-cpp-vulkan system.config.environment.systemPackages;
   trial = fw13.extendModules {
     modules = [
       ../experiments/fw13.nix
       ({ lib, ... }: {
-        my.graphical.font.size = lib.mkForce 14;
+        my.plasma.font.size = lib.mkForce 14;
         my.when.laptop.touchpad.tapToClick = lib.mkForce true;
         my.when.laptop.power.battery = lib.mkForce "balanced";
         my.when.laptop.power.chargeLimit = lib.mkForce 90;
@@ -56,6 +41,23 @@ in
       touchpad = system: (plasma system).kcminputrc."Libinput/${system.config.my.device.touchpadId}";
       power = system: (plasma system).powerdevilrc;
       charge = system: system.config.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
+      unsupported = fw13.extendModules {
+        modules = [ { my.device.capabilities.chargeControl = lib.mkForce false; } ];
+      };
+      exact = unsupported.extendModules {
+        modules = [ { my.when.laptop.power.chargeLimit = lib.mkForce 80; } ];
+      };
+      noLimit = unsupported.extendModules {
+        modules = [ { my.when.laptop.power.chargeLimit = lib.mkForce null; } ];
+      };
+      rule = fw13.extendModules {
+        modules = [ ({ config, ... }: {
+          my.when.laptop.power.chargeLimit = lib.mkForce {
+            value = if config.my.device.type == "laptop" then 85 else 95;
+          };
+        }) ];
+      };
+      chargeWarning = system: builtins.any (lib.hasInfix "charge control") system.config.warnings;
     in
     assert fw13.config.my.device.type == "laptop";
     assert fwdesktop.config.my.device.type == "desktop" && vm.config.my.device.type == "vm";
@@ -67,8 +69,20 @@ in
     assert (power trial)."Battery/Performance".PowerProfile.value == "balanced";
     assert lib.hasSuffix "--charge-limit 80" (charge fw13);
     assert lib.hasSuffix "--charge-limit 90" (charge trial);
+    assert lib.hasSuffix "--charge-limit 85" (charge rule);
+    assert unsupported.config.my.effective.chargeLimit == null;
+    assert unsupported.config.my.when.laptop.power.chargeLimit.value == 80;
+    assert !(unsupported.config.systemd.services ? framework-charge-limit);
+    assert chargeWarning unsupported && !(chargeWarning fw13);
+    assert unsupported.config.system.build.toplevel.type == "derivation";
+    assert power unsupported == power fw13 && touchpad unsupported == touchpad fw13;
+    assert unsupported.config.services.power-profiles-daemon.enable && unsupported.config.services.upower.enable;
+    assert !(noLimit.config.systemd.services ? framework-charge-limit) && !(chargeWarning noLimit);
+    assert builtins.any (a: !a.assertion && lib.hasInfix "charge control" a.message) exact.config.assertions;
+    assert !(builtins.tryEval exact.config.system.build.toplevel.type).success;
     assert builtins.all (system:
-      ((power system)."AC/Performance".PowerProfile.value or null) == null
+      !(chargeWarning system)
+      && ((power system)."AC/Performance".PowerProfile.value or null) == null
       && ((power system)."Battery/Performance".PowerProfile.value or null) == null
       && ((power system)."AC/SuspendAndShutdown".AutoSuspendAction.value or null) == null
       && !((plasma system).kcminputrc ? "Libinput/${fw13.config.my.device.touchpadId}")
@@ -139,7 +153,7 @@ in
         && general.XftAntialias.value == rendering.antialiasing
         && general.XftHintStyle.value == "hint${rendering.hinting}"
         && general.XftSubPixel.value == rendering.subpixelRendering
-        && lib.hasPrefix "${system.config.my.graphical.font.family},9," general.smallestReadableFont.value
+        && lib.hasPrefix "${system.config.my.plasma.font.family},9," general.smallestReadableFont.value
         && !konsole.ShowPopups.value && !konsole.ShowBadges.value && !konsole.ShowInHistory.value
     ) devices;
     fw13.pkgs.runCommand "plasma-check" { } "touch $out";
@@ -169,14 +183,34 @@ in
           ) openssh.ports;
     in
     assert builtins.all netbirdOnly (devices ++ [ renamed ]);
-    assert builtins.all (system: !((personal system).home.file ? ".ssh/config")) (devices ++ [ reduced ]);
+    assert builtins.all (system: !((personal system).home.file ? ".ssh/config")) devices;
     assert !withoutNetbird.config.services.openssh.enable;
     fw13.pkgs.runCommand "ssh-check" { } "touch $out";
 
   fonts =
+    let
+      withRule = system: system.extendModules {
+        modules = [
+          ({ config, ... }: {
+            my.terminal.font.size = lib.mkForce (
+              if config.my.display.scale == null then 12 else 13
+            );
+          })
+        ];
+      };
+      adapted = withRule fw13;
+      adaptedHome = personal adapted;
+      adaptedGhostty = personal (adapted.extendModules { modules = [ ../experiments/ghostty.nix ]; });
+      kittySize = home: size: hasLine home.xdg.configFile."kitty/kitty.conf" "font_size ${toString size}";
+      ghosttySize = home: size: hasLine home.xdg.configFile."ghostty/config" "font-size = ${toString size}";
+    in
     assert trialHome.programs.plasma.fonts.general.pointSize == 14;
-    assert hasLine trialHome.xdg.configFile."kitty/kitty.conf" "font_size 14";
-    assert hasLine ghosttyHome.xdg.configFile."ghostty/config" "font-size = 14";
+    assert kittySize trialHome fw13.config.my.terminal.font.size;
+    assert ghosttySize ghosttyHome fw13.config.my.terminal.font.size;
+    assert kittySize adaptedHome 13 && ghosttySize adaptedGhostty 13;
+    assert kittySize (personal (withRule vm)) 12;
+    assert adaptedHome.programs.plasma.fonts.general.pointSize == fw13Home.programs.plasma.fonts.general.pointSize;
+    assert builtins.all (system: kittySize (personal system) system.config.my.terminal.font.size) devices;
     assert !(trialHome.xdg.configFile ? "ghostty/config");
     fw13.pkgs.runCommand "font-check" { } "touch $out";
 
@@ -193,6 +227,92 @@ in
     test -x ${displayCommand fwdesktopHome}
     touch "$out"
   '';
+
+  workflows =
+    let
+      withoutGaming = fw13.extendModules {
+        modules = [ {
+          disabledModules = [ ../modules/gaming.nix ../environment.nix ];
+          my = builtins.removeAttrs (import ../environment.nix { config = fw13.config; }).my [ "gaming" ];
+        } ];
+      };
+      otherGuest = vm.extendModules {
+        modules = [ { my.policy.rehearsal = lib.mkForce false; } ];
+      };
+      gamingOnly = vm.extendModules {
+        modules = [ { my.gaming.enable = lib.mkForce true; } ];
+      };
+      checkWorkflows = system: gaming: hosting:
+        let
+          c = system.config;
+          home = personal system;
+          groups = c.users.users.${c.my.identity.username}.extraGroups;
+        in c.programs.steam.enable == gaming
+          && c.programs.gamemode.enable == gaming
+          && hasPackage home "mangohud" == gaming
+          && c.virtualisation.libvirtd.enable == hosting
+          && c.programs.virt-manager.enable == hosting
+          && builtins.elem "libvirtd" groups == hosting;
+    in
+    assert !(withoutGaming.options.my ? gaming);
+    assert checkWorkflows withoutGaming false true;
+    assert checkWorkflows vm false false;
+    assert checkWorkflows gamingOnly true false;
+    assert builtins.all (system: checkWorkflows system true true) [ fw13 fwdesktop otherGuest ];
+    assert builtins.all (system:
+      let home = personal system;
+      in system.config.virtualisation.podman.enable && home.programs.vscodium.enable
+        && home.programs.herdr.enable
+        && home.programs.herdr.settings.terminal.default_shell == system.config.my.core.shell
+        && home.home.file ? ".local/bin/wait-for-repo"
+        && hasPackage home "dotwork"
+    ) devices;
+    assert builtins.all (system:
+      let home = personal system;
+      in home.programs.zsh.enable && home.programs.git.enable && hasPackage home "ripgrep"
+        && home.programs.helix.enable && home.programs.helix.settings == fw13Home.programs.helix.settings
+        && home.home.sessionVariables.EDITOR == "hx" && home.home.sessionVariables.VISUAL == "hx"
+    ) (devices ++ [ withoutDevelopment ]);
+    assert !withoutDevelopment.config.virtualisation.podman.enable;
+    assert !(personal withoutDevelopment).programs.vscodium.enable;
+    assert !(personal withoutDevelopment).programs.herdr.enable;
+    assert (personal withoutProductivity).programs.herdr.enable;
+    assert hasPackage (personal withoutProductivity) "dotwork";
+    assert !(hasPackage (personal withoutMedia) "dotwork");
+    assert builtins.all (system: system.config.services.ollama.enable && hasLlama system)
+      [ fwdesktop withoutDevelopment withoutProductivity ];
+    fw13.pkgs.runCommand "workflow-check" { } "touch $out";
+
+  local-inference =
+    let
+      optIn = system: system.extendModules {
+        modules = [ ({ config, ... }: {
+          my.localInference.enable = lib.mkForce (
+            builtins.elem config.my.device.id [ "fwdesktop" "fw13" ]
+          );
+        }) ];
+      };
+      unsupported = fwdesktop.extendModules {
+        modules = [ { my.device.capabilities.vulkanInference = lib.mkForce false; } ];
+      };
+      enabled = system:
+        let ollama = system.config.services.ollama;
+        in system.config.my.localInference.enable
+          && ollama.enable && ollama.package == system.pkgs.ollama-vulkan
+          && ollama.host == "127.0.0.1" && !ollama.openFirewall && hasLlama system;
+      disabled = system:
+        !system.config.my.localInference.enable
+        && !system.config.services.ollama.enable && !hasLlama system;
+    in
+    assert fw13.config.my.device.capabilities.vulkanInference;
+    assert fwdesktop.config.my.device.capabilities.vulkanInference;
+    assert builtins.all disabled [ fw13 vm (optIn vm) ];
+    assert builtins.all enabled [ fwdesktop (optIn fwdesktop) (optIn fw13) ];
+    assert unsupported.config.my.localInference.enable;
+    assert builtins.any (a: !a.assertion && lib.hasInfix "my.device.capabilities.vulkanInference" a.message)
+      unsupported.config.assertions;
+    assert !(builtins.tryEval unsupported.config.system.build.toplevel.type).success;
+    fw13.pkgs.runCommand "local-inference-check" { } "touch $out";
 
   vm =
     let
@@ -249,38 +369,14 @@ in
     assert !(fw13Home.home.file ? ".oh-my-zsh");
     assert trial.config.networking.hostName == fw13.config.networking.hostName;
     assert ghostty.networking.hostName == fw13.config.networking.hostName;
-    assert fw13Home.programs.plasma.fonts.general.pointSize == fw13.config.my.graphical.font.size;
-    assert fwdesktopHome.programs.plasma.fonts.general.pointSize == fwdesktop.config.my.graphical.font.size;
+    assert fw13Home.programs.plasma.fonts.general.pointSize == fw13.config.my.plasma.font.size;
+    assert fwdesktopHome.programs.plasma.fonts.general.pointSize == fwdesktop.config.my.plasma.font.size;
     assert displayCommand fw13Home != displayCommand fwdesktopHome;
-    assert fw13.config.services.fprintd.enable == fw13.config.my.device.fingerprint.enable;
-    # The essentials stay available with every optional workflow disabled.
-    assert reducedHome.programs.zsh.enable && reducedHome.programs.git.enable;
-    assert hasPackage reducedHome "ripgrep";
-    assert reducedHome.programs.helix.enable;
-    assert reducedHome.home.sessionVariables.EDITOR == "hx";
-    assert reducedHome.home.sessionVariables.VISUAL == "hx";
-    assert reducedHome.programs.helix.settings == fw13Home.programs.helix.settings;
-    assert fw13Home.programs.herdr.settings.terminal.default_shell == fw13.config.my.core.shell;
-
-    assert fw13Home.programs.herdr.enable && !reducedHome.programs.herdr.enable;
-    assert !(personal withoutDevelopment).programs.herdr.enable;
-    assert (personal withoutProductivity).programs.herdr.enable;
-    assert builtins.all (system: system.config.services.ollama.enable && hasLlama system)
-      [ fwdesktop withoutDevelopment withoutProductivity ];
-    assert builtins.all (system: !system.config.services.ollama.enable && !hasLlama system)
-      [ fw13 vm withoutEither ];
-    assert !fwdesktop.config.services.ollama.openFirewall;
-    assert fwdesktop.config.services.ollama.host == "127.0.0.1";
-    assert fw13.config.programs.steam.enable && hasPackage fw13Home "mangohud";
-    assert !reduced.config.programs.steam.enable && !(hasPackage reducedHome "mangohud");
-    assert hasPackage (personal withoutProductivity) "dotwork";
-    assert !(hasPackage (personal withoutMedia) "dotwork");
-    assert hasPackage fw13Home "dotwork" && !(hasPackage reducedHome "dotwork");
-    assert fw13.config.virtualisation.podman.enable && fw13Home.programs.vscodium.enable;
-    assert !reduced.config.virtualisation.podman.enable && !reducedHome.programs.vscodium.enable;
-    assert fw13.config.virtualisation.libvirtd.enable;
-    assert !reduced.config.virtualisation.libvirtd.enable;
-    assert !(builtins.elem "libvirtd" reduced.config.users.users.${reduced.config.my.identity.username}.extraGroups);
+    assert fw13.config.services.fprintd.enable;
+    assert builtins.all (system: system.config.hardware.bluetooth.enable) devices;
+    assert fw13.config.my.display.scale == 1.7 && fwdesktop.config.my.display.scale == 2.0;
+    assert vm.config.my.display.scale == null;
+    assert ghostty.my.display.scale == fw13.config.my.display.scale;
     assert !(fw13.config.specialisation ? ghostty);
     assert trial.config.specialisation ? lts;
     assert trial.config.my.graphical.terminal == "kitty";

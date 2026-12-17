@@ -7,10 +7,7 @@
 
   my.device = {
     type = "desktop";
-    display = {
-      resolution = "3840x2160";
-      scale = 2.0;
-    };
-    localInference.enable = true;
+    display.resolution = "3840x2160";
+    capabilities.vulkanInference = true;
   };
 }
