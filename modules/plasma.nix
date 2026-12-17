@@ -24,7 +24,10 @@ in
 
     home-manager.users.${config.my.identity.username}.programs.plasma = {
       enable = true;
-      workspace.lookAndFeel = "org.kde.breezetwilight.desktop";
+      workspace = {
+        lookAndFeel = "org.kde.breezetwilight.desktop";
+        cursor.cursorFeedback = "None";
+      };
       kwin.virtualDesktops = {
         number = 4;
         rows = 1;
@@ -39,6 +42,13 @@ in
       configFile = {
         # KWin's ElectricNone keeps Overview available without a hot corner.
         kwinrc."Effect-overview".BorderActivate = 9;
+        kdeglobals.KDE.AnimationDurationFactor = 0.75;
+        dolphinrc.General = {
+          HomeUrl = config.users.users.${config.my.identity.username}.home;
+          RememberOpenedTabs = false;
+          GlobalViewProps = false;
+          DynamicView = true;
+        };
         kdeglobals.General = {
           TerminalApplication = desktop.terminal;
           TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";

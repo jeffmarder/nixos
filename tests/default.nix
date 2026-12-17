@@ -47,6 +47,7 @@ in
       let
         plasma = (personal system).programs.plasma;
         kwin = plasma.configFile.kwinrc;
+        dolphin = plasma.configFile.dolphinrc.General;
         installed = map (pkg: pkg.pname or "") system.config.environment.systemPackages;
       in !system.config.programs.kde-pim.enable
         && lib.intersectLists installed [ "discover" "kmail" "kontact" "merkuro" "ktnef" ] == [ ]
@@ -54,6 +55,11 @@ in
           plasma.startup.startupScript.apply_themes.text
         && kwin.Desktops.Number.value == 4 && kwin.Desktops.Rows.value == 1
         && kwin."Effect-overview".BorderActivate.value == 9
+        && !plasma.configFile.klaunchrc.FeedbackStyle.BusyCursor.value
+        && plasma.configFile.kdeglobals.KDE.AnimationDurationFactor.value == 0.75
+        && dolphin.HomeUrl.value == (personal system).home.homeDirectory
+        && !dolphin.RememberOpenedTabs.value && !dolphin.GlobalViewProps.value
+        && dolphin.DynamicView.value
     ) devices;
     fw13.pkgs.runCommand "plasma-check" { } "touch $out";
 
