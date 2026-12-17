@@ -17,6 +17,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
+    rewind = {
+      url = "github:jeffmarder/rewind";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    dotwork = {
+      url = "github:jeffmarder/dotwork";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -46,7 +54,9 @@
         fw13-experiments = fw13.extendModules { modules = [ ./experiments/fw13.nix ]; };
       };
 
-      packages.x86_64-linux.nh = nixpkgs.legacyPackages.x86_64-linux.nh;
+      packages.x86_64-linux =
+        let pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        in (import ./packages { inherit inputs pkgs; }) // { inherit (pkgs) nh; };
       checks.x86_64-linux = import ./tests { inherit fw13 fwdesktop vm; };
     };
 }

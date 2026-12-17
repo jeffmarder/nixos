@@ -47,7 +47,7 @@ active 3840×2160 output. Missing or ambiguous matches leave the layout alone.
 **If all I had was an SSH session, what would I still want on every machine?**
 
 [Core](modules/core.nix) is always present. It provides my login shell,
-editor, Git, SSH client settings and everyday command-line tools. I choose
+editor, Git and everyday command-line tools. I choose
 the shell and editor side by side in [environment.nix](environment.nix).
 Helix sets `EDITOR` and `VISUAL` to `hx` and retains my
 [editor settings](modules/helix.toml) even with development disabled.
@@ -79,6 +79,7 @@ Ollama listens on loopback. Each client chooses whether to use it.
 | --- | --- |
 | `environment.nix` | What do I use, and which preferences should follow me? |
 | `modules/` | How do I like each thing configured? |
+| `packages/` | How do I build my own tools? |
 | `devices/` | What's different on this device, and why? |
 | `hardware/` | What does the physical machine require to work? |
 | `experiments/` | What am I still deciding? |
@@ -278,7 +279,7 @@ On the provisioned laptop, choose how to try it.
 | `nh os switch . -H fw13` | Return to the everyday configuration |
 
 The [boot specialisation](experiments/fw13.nix) imports the same experiment.
-Only the experimental target builds the extra boot choice. For larger
+Only the experimental target adds Ghostty to the boot menu. For larger
 changes to shared code, use a separate Git branch.
 
 The trial uses `lib.mkForce` because the environment already chooses Kitty.
@@ -290,7 +291,12 @@ environment leaves that decision to each device.
 The [Framework 13](hardware/framework-13.nix) uses the Ryzen AI 300 profile
 for the HX 370. The [Framework Desktop](hardware/framework-desktop.nix) uses
 the Ryzen AI Max 300 profile. Both import [nixos-hardware](https://github.com/NixOS/nixos-hardware)
-modules. The laptop alone sets the charge limit, fingerprint reader,
+modules. Both [Frameworks](hardware/framework.nix) use the latest stable
+kernel in the pinned nixpkgs and start LAVD through `scx-loader` at boot.
+If either causes trouble, choose the same generation's `(lts)` entry in
+systemd-boot to use the LTS kernel and its default scheduler.
+
+The laptop alone sets the charge limit, fingerprint reader,
 touchpad and power profiles.
 
 The [QEMU guest](hardware/qemu.nix) rehearses the same encrypted install.
@@ -348,9 +354,9 @@ separate account and home directory migration.
 
 Provision login credentials separately before first boot. Back up existing
 dotfiles before activation and check for conflicting Git settings with
-`git config --show-origin --get user.email`. Keep private SSH client
-settings in `~/.config/personal/ssh_config` and the backup hostname in
-`~/.config/personal/backup-host`. Keep keys outside the checkout.
+`git config --show-origin --get user.email`. I manage `~/.ssh/config`
+manually on each device. Keep keys outside the checkout and the backup
+hostname in `~/.config/personal/backup-host`.
 
 NetworkManager remembers Wi-Fi connections locally. Joining a network on
 one device does not publish the network name or share its password.

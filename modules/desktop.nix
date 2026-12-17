@@ -42,16 +42,16 @@ in
     pulse.enable = true;
   };
 
-  home-manager.users.${config.my.identity.username} = {
+  home-manager.users.${config.my.identity.username} = { lib, ... }: {
     programs.plasma.configFile.kdeglobals.General.BrowserApplication =
       lib.mkIf (desktop.environment == "plasma") browser;
-    xdg.mimeApps = {
-      enable = true;
-      defaultApplications = {
-        "text/html" = browser;
-        "x-scheme-handler/http" = browser;
-        "x-scheme-handler/https" = browser;
-      };
-    };
+    # Applications register their own URL handlers in this file.
+    home.activation.browserDefaults = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      for mime in text/html x-scheme-handler/http x-scheme-handler/https; do
+        run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 \
+          --file "$HOME/.config/mimeapps.list" --group 'Default Applications' \
+          --key "$mime" ${lib.escapeShellArg browser}
+      done
+    '';
   };
 }

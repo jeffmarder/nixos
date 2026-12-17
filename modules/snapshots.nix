@@ -1,7 +1,12 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 
 {
+  imports = [ inputs.rewind.nixosModules.default ];
+
   config = lib.mkIf config.my.system.snapshots.enable {
+    # Browse and restore earlier versions of files from the home snapshots.
+    programs.rewind.enable = true;
+
     systemd.services.home-subvolumes = {
       description = "Keep VM disks and container storage outside home snapshots";
       wantedBy = [ "multi-user.target" ];

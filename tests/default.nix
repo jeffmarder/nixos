@@ -27,6 +27,9 @@ let
   withoutProductivity = fwdesktop.extendModules {
     modules = [ ({ lib, ... }: { my.features.productivity.enable = lib.mkForce false; }) ];
   };
+  withoutMedia = fwdesktop.extendModules {
+    modules = [ ({ lib, ... }: { my.features.media.enable = lib.mkForce false; }) ];
+  };
   withoutEither = withoutDevelopment.extendModules {
     modules = [ ({ lib, ... }: { my.features.productivity.enable = lib.mkForce false; }) ];
   };
@@ -42,6 +45,42 @@ let
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
+  framework-kernel =
+    assert builtins.all (system:
+      let
+        inherit (system.config) boot services;
+        lts = system.config.specialisation.lts.configuration;
+      in boot.kernelPackages.kernel.version == system.pkgs.linuxPackages_latest.kernel.version
+        && services.scx-loader.enable
+        && services.scx-loader.config.default_sched == "scx_lavd"
+        && lts.boot.kernelPackages.kernel.version == system.pkgs.linuxPackages.kernel.version
+        && !lts.services.scx-loader.enable
+        && !(lts.systemd.services ? scx_loader)
+    ) [ fw13 fwdesktop ];
+    assert !vm.config.services.scx-loader.enable;
+    assert !(vm.config.specialisation ? lts);
+    assert vm.config.boot.kernelPackages.kernel.version == vm.pkgs.linuxPackages.kernel.version;
+    fw13.pkgs.runCommand "framework-kernel-check" { } "touch $out";
+
+  browser-defaults =
+    assert !(fw13Home.xdg.configFile ? "mimeapps.list");
+    fw13.pkgs.runCommand "browser-defaults-check" { } ''
+      export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/home/.config"
+      mkdir -p "$XDG_CONFIG_HOME"
+      file="$XDG_CONFIG_HOME/mimeapps.list"
+      printf '%s\n' '[Default Applications]' 'text/html=old.desktop' \
+        'x-scheme-handler/example=example.desktop' > "$file"
+      run() { "$@"; }
+      for pass in 1 2; do
+        ${fw13Home.home.activation.browserDefaults.data}
+        grep -Fx 'x-scheme-handler/example=example.desktop' "$file"
+        for key in text/html x-scheme-handler/http x-scheme-handler/https; do
+          grep -Fx "$key=${fw13Home.programs.plasma.configFile.kdeglobals.General.BrowserApplication.value}" "$file"
+        done
+      done
+      touch "$out"
+    '';
+
   plasma =
     assert builtins.all (system:
       let
@@ -98,6 +137,7 @@ in
           ) openssh.ports;
     in
     assert builtins.all netbirdOnly (devices ++ [ renamed ]);
+    assert builtins.all (system: !((personal system).home.file ? ".ssh/config")) (devices ++ [ reduced ]);
     assert !withoutNetbird.config.services.openssh.enable;
     fw13.pkgs.runCommand "ssh-check" { } "touch $out";
 
@@ -148,6 +188,9 @@ in
         && builtins.attrNames snapper.configs == [ "home" ]
         && !snapper.snapshotRootOnBoot
         && snapper.configs.home.SUBVOLUME == "/home"
+        && machine.config.programs.rewind.enable
+        && builtins.elem machine.config.programs.rewind.package machine.config.services.dbus.packages
+        && builtins.elem machine.config.programs.rewind.package machine.config.systemd.packages
         && machine.config.boot.initrd.luks.devices ? cryptroot
         && machine.config.fileSystems."/home/.snapshots".fsType == "btrfs"
         && machine.config.fileSystems."/nix".fsType == "btrfs"
@@ -180,7 +223,6 @@ in
     assert fw13.config.services.fprintd.enable == fw13.config.my.device.fingerprint.enable;
     # The essentials stay available with every optional workflow disabled.
     assert reducedHome.programs.zsh.enable && reducedHome.programs.git.enable;
-    assert reducedHome.home.file ? ".ssh/config";
     assert hasPackage reducedHome "ripgrep";
     assert reducedHome.programs.helix.enable;
     assert reducedHome.home.sessionVariables.EDITOR == "hx";
@@ -199,12 +241,16 @@ in
     assert fwdesktop.config.services.ollama.host == "127.0.0.1";
     assert fw13.config.programs.steam.enable && hasPackage fw13Home "mangohud";
     assert !reduced.config.programs.steam.enable && !(hasPackage reducedHome "mangohud");
+    assert hasPackage (personal withoutProductivity) "dotwork";
+    assert !(hasPackage (personal withoutMedia) "dotwork");
+    assert hasPackage fw13Home "dotwork" && !(hasPackage reducedHome "dotwork");
     assert fw13.config.virtualisation.podman.enable && fw13Home.programs.vscodium.enable;
     assert !reduced.config.virtualisation.podman.enable && !reducedHome.programs.vscodium.enable;
     assert fw13.config.virtualisation.libvirtd.enable;
     assert !reduced.config.virtualisation.libvirtd.enable;
     assert !(builtins.elem "libvirtd" reduced.config.users.users.${reduced.config.my.identity.username}.extraGroups);
-    assert fw13.config.specialisation == { };
+    assert !(fw13.config.specialisation ? ghostty);
+    assert trial.config.specialisation ? lts;
     assert trial.config.my.desktop.terminal == "kitty";
     assert ghostty.my.desktop.terminal == "ghostty";
     assert fw13Home.systemd.user.services ? display-scale;

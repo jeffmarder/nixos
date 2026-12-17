@@ -3,6 +3,7 @@
 {
   imports = [
     inputs.nixos-hardware.nixosModules.framework-amd-ai-300-series
+    ./framework.nix
     ./storage.nix
   ];
 

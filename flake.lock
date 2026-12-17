@@ -20,6 +20,26 @@
         "type": "github"
       }
     },
+    "dotwork": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797479724,
+        "narHash": "sha256-Zg/ggKVAwwSHNKmvYXYUNHq6hsLgKzl9C31h7TaSET4=",
+        "owner": "jeffmarder",
+        "repo": "dotwork",
+        "rev": "f30fc7d33efcc0ed3c7a025d360a2625d07e70be",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jeffmarder",
+        "repo": "dotwork",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -111,13 +131,35 @@
         "type": "github"
       }
     },
+    "rewind": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797479681,
+        "narHash": "sha256-cS3Hn3+3ikOxlm35XI8K/R5PQ1QbqXPDjQ/LXYVUTyE=",
+        "owner": "jeffmarder",
+        "repo": "rewind",
+        "rev": "e0d0c18efb29c28d130400dea492f279a8c990e5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jeffmarder",
+        "repo": "rewind",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "disko": "disko",
+        "dotwork": "dotwork",
         "home-manager": "home-manager",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_2",
-        "plasma-manager": "plasma-manager"
+        "plasma-manager": "plasma-manager",
+        "rewind": "rewind"
       }
     }
   },

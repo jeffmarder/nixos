@@ -16,7 +16,7 @@ nc() {
 }
 sleep() { [[ "$1" == 3 ]]; }
 attempts=0
-( source modules/wait-for-repo.sh )
+( source packages/wait-for-repo/wait-for-repo.sh )
 rm "$dest/backup-host"
-if ( source modules/wait-for-repo.sh ) 2>/dev/null; then exit 1; fi
+if ( source packages/wait-for-repo/wait-for-repo.sh ) 2>/dev/null; then exit 1; fi
 echo 'Backup host retry and missing-file checks passed'

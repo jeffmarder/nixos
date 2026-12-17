@@ -41,10 +41,5 @@ in
         user = { inherit (identity) name email; };
       };
     };
-    home.file.".ssh/config".text = ''
-      Include ~/.config/personal/ssh_config
-      Host *
-        AddKeysToAgent yes
-    '';
   };
 }
