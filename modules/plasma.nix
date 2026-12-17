@@ -1,7 +1,8 @@
 { config, lib, pkgs, ... }:
 
 let
-  graphical = config.my.graphical;
+  inherit (config.my) device graphical identity;
+  inherit (config.my.when.laptop) power touchpad;
   font = {
     family = config.my.plasma.font.family;
     pointSize = config.my.plasma.font.size;
@@ -32,7 +33,7 @@ in
       krdc okular spectacle yakuake isoimagewriter
     ];
 
-    home-manager.users.${config.my.identity.username} = {
+    home-manager.users.${identity.username} = {
       fonts.fontconfig = rendering;
 
       programs.plasma = {
@@ -58,7 +59,7 @@ in
           kwinrc."Effect-overview".BorderActivate = 9;
           kdeglobals.KDE.AnimationDurationFactor = 0.75;
           dolphinrc.General = {
-            HomeUrl = config.users.users.${config.my.identity.username}.home;
+            HomeUrl = config.users.users.${identity.username}.home;
             RememberOpenedTabs = false;
             GlobalViewProps = false;
             DynamicView = true;
@@ -100,6 +101,19 @@ in
             };
             "Plugins/Favorites".plugins =
               "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
+          };
+        } // lib.optionalAttrs (device.type == "laptop") {
+          kcminputrc = lib.optionalAttrs (device.touchpadId != null) {
+            "Libinput/${device.touchpadId}" = {
+              ClickMethod = { buttonAreas = 1; clickfinger = 2; }.${touchpad.clickMethod};
+              NaturalScroll = touchpad.naturalScroll;
+              TapToClick = touchpad.tapToClick;
+            };
+          };
+          powerdevilrc = {
+            "AC/Performance".PowerProfile = power.ac;
+            "AC/SuspendAndShutdown".AutoSuspendAction = if power.suspendOnAC then 1 else 0;
+            "Battery/Performance".PowerProfile = power.battery;
           };
         };
       };

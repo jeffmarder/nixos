@@ -1,5 +1,19 @@
 # My NixOS configuration
 
+I keep three things separate.
+
+- **What I want.** I want tap-to-click off on any laptop I use. I set
+  that once in [environment.nix](environment.nix).
+- **What my hardware supports.** The [Framework 13 device module](devices/framework-13.nix)
+  identifies the built-in touchpad. Its identifier stays with the laptop.
+- **How my chosen software implements it.** [Plasma](modules/plasma.nix)
+  writes `TapToClick` for that particular touchpad in `kcminputrc`.
+  [GNOME](modules/gnome.nix) sets `tap-to-click` for touchpads in dconf.
+
+If I replace the laptop, I still want tap-to-click off. If I switch
+desktops, it's still the same touchpad. If I change my mind, I edit
+one line and the change follows me across both desktops.
+
 I run NixOS on a Framework 13 and a Framework Desktop. Both use KDE
 Plasma, Kitty, Zsh and Helix. I also have a QEMU guest for testing
 installs.
@@ -28,14 +42,15 @@ and [the target disk](#storage-and-snapshots) first.
 ## How I decide where a setting belongs
 
 Someone who knows NixOS should already know how to use this system.
-Before adding an abstraction I ask what it lets me express that ordinary
-Nix doesn't already express clearly. If I can't say, I leave it out.
+I build it by combining the mechanisms NixOS and Home Manager already
+provide. Before adding one of my own, I ask what it lets me express
+that the existing tools can't express clearly. If I can't say, I leave it out.
 
 1. Where else should this change follow me? Kitty and Ghostty share a
    font size. Plasma owns its workspace layout on every machine.
 2. What needs to change on another device? Usually nothing. When it
    does, I write the condition alongside the choice in the module.
-3. What am I willing to accept if the device can't do it? I allow a
+3. What am I willing to accept if the hardware or software can't do it? I allow a
    missing charge limit with a warning. I want an error if I request
    local inference on a machine without the required backend.
 
@@ -71,10 +86,14 @@ boot settings and disk layout are shared by all three targets.
 
 In [environment.nix](environment.nix) I choose the browser and terminal
 under `my.graphical` and the Plasma fonts under `my.plasma.font`.
-I keep my touchpad and power preferences
-under `my.when.laptop`. [laptop.nix](modules/laptop.nix) applies them
-when `my.device.type` is `"laptop"`. The [Framework 13 module](devices/framework-13.nix)
-supplies the touchpad ID and sets the charge limit with `framework-tool`.
+
+I set touchpad and power preferences under `my.when.laptop`.
+[laptop.nix](modules/laptop.nix) declares those options, enables shared
+power services and works out which charge limit to apply.
+[Plasma](modules/plasma.nix) writes the KDE input and PowerDevil settings.
+[GNOME](modules/gnome.nix) writes its own dconf settings.
+The [Framework 13 module](devices/framework-13.nix) supplies the touchpad
+ID and sets the charge limit with `framework-tool`.
 
 Kitty and Ghostty share `my.terminal.font.size`. I set it to 11 everywhere.
 Changing it leaves the Plasma fonts alone. If I wanted a different size

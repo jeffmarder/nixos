@@ -12,10 +12,9 @@ let
     type = lib.types.enum [ "power-saver" "balanced" "performance" ];
   };
 
-  inherit (config.my) device graphical identity;
-  inherit (config.my.when.laptop) power touchpad;
+  inherit (config.my) device;
   laptop = device.type == "laptop";
-  request = power.chargeLimit;
+  request = config.my.when.laptop.power.chargeLimit;
   unsupported = laptop && request != null && !device.capabilities.chargeControl;
   reason = "Requested a battery limit of ${toString request.value}%, but ${device.id} lacks charge control.";
 in
@@ -71,21 +70,5 @@ in
       power-profiles-daemon.enable = true;
       upower.enable = true;
     };
-
-    home-manager.users.${identity.username}.programs.plasma.configFile =
-      lib.mkIf (laptop && graphical.environment == "plasma") {
-        kcminputrc = lib.optionalAttrs (device.touchpadId != null) {
-          "Libinput/${device.touchpadId}" = {
-            ClickMethod = { buttonAreas = 1; clickfinger = 2; }.${touchpad.clickMethod};
-            NaturalScroll = touchpad.naturalScroll;
-            TapToClick = touchpad.tapToClick;
-          };
-        };
-        powerdevilrc = {
-          "AC/Performance".PowerProfile = power.ac;
-          "AC/SuspendAndShutdown".AutoSuspendAction = if power.suspendOnAC then 1 else 0;
-          "Battery/Performance".PowerProfile = power.battery;
-        };
-      };
   };
 }

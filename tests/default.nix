@@ -28,6 +28,7 @@ let
       ({ lib, ... }: {
         my.plasma.font.size = lib.mkForce 14;
         my.when.laptop.touchpad.tapToClick = lib.mkForce true;
+        my.when.laptop.power.suspendOnAC = lib.mkForce true;
         my.when.laptop.power.battery = lib.mkForce "balanced";
         my.when.laptop.power.chargeLimit = lib.mkForce 90;
       })
@@ -71,6 +72,7 @@ in
     assert (power fw13)."AC/SuspendAndShutdown".AutoSuspendAction.value == 0;
     assert (power fw13)."Battery/Performance".PowerProfile.value == "power-saver";
     assert (power trial)."Battery/Performance".PowerProfile.value == "balanced";
+    assert (power trial)."AC/SuspendAndShutdown".AutoSuspendAction.value == 1;
     assert lib.hasSuffix "--charge-limit 80" (charge fw13);
     assert lib.hasSuffix "--charge-limit 90" (charge trial);
     assert lib.hasSuffix "--charge-limit 85" (charge rule);
@@ -143,11 +145,14 @@ in
           && c.services.ollama.enable == c.my.localInference.enable
           && hasPackage home "kitty" && hasPackage home "dotwork";
       laptopSettings = (personal (builtins.head gnomeDevices)).dconf.settings;
+      trialSettings = gnomeBoot.home-manager.users.${gnomeBoot.my.identity.username}.dconf.settings;
       touchpad = laptopSettings."org/gnome/desktop/peripherals/touchpad";
     in
     assert builtins.all check gnomeDevices;
     assert touchpad.natural-scroll && !touchpad.tap-to-click && touchpad.click-method == "fingers";
     assert laptopSettings."org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type == "nothing";
+    assert trialSettings."org/gnome/desktop/peripherals/touchpad".tap-to-click;
+    assert trialSettings."org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type == "suspend";
     assert gnomeGuest.config.services.qemuGuest.enable && gnomeGuest.config.services.spice-vdagentd.enable;
     assert builtins.all (system:
       system.config.services.displayManager.sddm.enable && !system.config.services.displayManager.gdm.enable

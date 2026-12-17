@@ -1,5 +1,15 @@
 # One environment, different devices
 
+The central distinction in this configuration is between three things.
+
+- **What I want.** My preferences, where they apply and the compromises I accept.
+- **What my hardware supports.** The facts and capabilities each device reports.
+- **How my chosen software implements it.** The native settings and services that carry out my choices.
+
+Each can change independently. When I replace a laptop, I keep my preferences. When I switch desktops, the hardware stays the same. When I change a shared preference, I expect each implementation to pick it up without editing either one.
+
+Test those boundaries in both directions. Two machines can support inference while I enable it on only one. Two desktops on the same laptop can implement the same touchpad choice differently. A setting that goes unapplied can point to a gap in our implementation, a limitation of the software or missing hardware. Find out which before deciding what to do about it.
+
 This work started at [jeffmarder/nixos at 73cfb46](https://github.com/jeffmarder/nixos/tree/73cfb467ae1fea86b3b7b3c6b9ba796aa5fda4f4). This brief records the decisions since then and the remaining GNOME trial.
 
 > Someone who knows NixOS should already know how to use this system.
@@ -17,6 +27,8 @@ I should be able to read `environment.nix` and see my choices, the rules I use t
 3. **If I can't have what I want, what am I willing to accept instead?** Only use an alternative or omit a requested setting when I've allowed it. If a requirement can't be met, fail evaluation and tell me what I can change.
 
 ## Use the language
+
+> The architecture should emerge from the composition of existing mechanisms. Introduce a new mechanism only when the existing ones cannot express what we need clearly.
 
 Before adding an abstraction, ask **what can I express with it that ordinary Nix doesn't already express clearly?** If there's no convincing answer, leave it out.
 
@@ -52,9 +64,15 @@ Leave the four virtual desktops in one row in `modules/plasma.nix`. Try GNOME wi
 
 My preferred browser follows me everywhere. A display might warrant different scaling or a different font size. Preserve today's values until I choose an adjustment. Test adaptation with a hypothetical rule without making it my policy.
 
-### Hardware and compromises
+### Laptop settings
+
+I make my choices in `environment.nix`. The laptop module owns the options, shared power services and charge-limit decision. Each desktop translates those choices into its own settings. Plasma owns the KDE input and PowerDevil keys. GNOME owns its dconf keys. Adding another desktop should leave `laptop.nix` alone.
 
 I want an 80% charge limit on laptops. The Framework knows how to set it with `framework-tool`. On a laptop without a supported mechanism, omit that service, make the unmet request visible and keep the other power preferences. Keep touchpad identifiers and vendor-specific mechanisms with the device.
+
+### Open question about software limits
+
+The GNOME trial leaves my display scale unapplied. That's a gap in our implementation. It doesn't establish which scales GNOME can support. If this matters in use, check the desktop and display together before deciding what compromise I'd accept. Leaving a requested 170% scale alone and substituting 175% are separate choices. Neither is an agreed fallback. Leave scaling behavior unchanged for now.
 
 ### Workflows and deliberate exceptions
 
