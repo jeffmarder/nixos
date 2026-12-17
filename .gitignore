@@ -1,0 +1,24 @@
+# Output links from Nix builds run at the repository root
+/result
+/result-*
+
+# Local tooling and working notes
+/.agents/
+/.codex/
+/.direnv/
+/docs/private/
+
+# Keep credentials outside the checkout, even when encrypted.
+/.aws/
+/.ssh/
+/.config/personal/
+/.config/sops/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_ed25519
+id_rsa
+keys.txt
+environment.enc.yaml

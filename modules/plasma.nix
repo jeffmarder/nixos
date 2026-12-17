@@ -1,0 +1,65 @@
+{ config, lib, pkgs, ... }:
+
+let
+  desktop = config.my.desktop;
+  font = {
+    family = desktop.font.family;
+    pointSize = desktop.font.size;
+  };
+in
+{
+  config = lib.mkIf (desktop.environment == "plasma") {
+    services.desktopManager.plasma6.enable = true;
+    services.displayManager.sddm = {
+      enable = true;
+      wayland.enable = true;
+    };
+    environment.systemPackages = with pkgs.kdePackages; [
+      ark dolphin filelight gwenview kate kcalc kcolorchooser konsole
+      krdc okular spectacle yakuake isoimagewriter
+    ];
+
+    home-manager.users.${config.my.identity.username}.programs.plasma = {
+      enable = true;
+      fonts = {
+        general = font;
+        menu = font;
+        toolbar = font;
+        windowTitle = font;
+        fixedWidth = font // { family = "Hack"; };
+      };
+      configFile = {
+        kdeglobals.General = {
+          TerminalApplication = desktop.terminal;
+          TerminalService = if desktop.terminal == "kitty" then "kitty.desktop" else "com.mitchellh.ghostty.desktop";
+        };
+        kded5rc = {
+          "Module-browserintegrationreminder".autoload = false;
+          "Module-device_automounter".autoload = false;
+        };
+        krunnerrc = {
+          General = {
+            FreeFloating = true;
+            RetainPriorSearch = false;
+            historyBehavior = "Disabled";
+          };
+          PlasmaRunnerManager.migrated = true;
+          Plugins = {
+            baloosearchEnabled = true;
+            browserhistoryEnabled = false;
+            browsertabsEnabled = false;
+            krunner_appstreamEnabled = false;
+            krunner_bookmarksrunnerEnabled = false;
+            krunner_katesessionsEnabled = false;
+            krunner_konsoleprofilesEnabled = false;
+            krunner_recentdocumentsEnabled = false;
+            krunner_webshortcutsEnabled = false;
+            "org.kde.activities2Enabled" = false;
+          };
+          "Plugins/Favorites".plugins =
+            "krunner_sessions,krunner_powerdevil,krunner_services,krunner_systemsettings";
+        };
+      };
+    };
+  };
+}
