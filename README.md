@@ -204,9 +204,9 @@ I enabled Plymouth after the laptop switched graphics drivers halfway
 through the disk password prompt. The screen would flash and the cursor
 would jump. The default `bgrt` theme fixed that for me.
 
-### Trying GNOME or Ghostty at boot
+### Trying another environment at boot
 
-On the Framework 13 I can add both [experiments](experiments/fw13.nix)
+On the Framework 13 I can add [experiments](experiments/fw13.nix)
 to the next boot menu without switching the running session.
 
 ```sh
@@ -214,17 +214,20 @@ nh os boot . -H fw13-experiments
 ```
 
 After rebooting I choose an entry from the new generation in systemd-boot.
-All four choices use the same home directory.
+The default, GNOME, Ghostty and LTS entries share a home directory.
+[Playground](tests/playground/README.md) is a VM-tested prototype. It needs
+a prepared private home. Without one the boot stops in the initrd.
 
 | Entry | Desktop | Terminal | Kernel |
 | --- | --- | --- | --- |
 | Default | Plasma | Kitty | Latest stable |
 | `(gnome)` | GNOME | Kitty | Latest stable |
 | `(ghostty)` | Plasma | Ghostty | Latest stable |
+| `(playground)` | Plasma with a private home | Kitty | Latest stable |
 | `(lts)` | Plasma | Kitty | LTS |
 
 To go back to Plasma I reboot and choose the default entry. From there,
-`nh os boot . -H fw13` leaves the two experiments out of the next
+`nh os boot . -H fw13` leaves the experiments out of the next
 generation. Earlier generations keep their own entries.
 
 ### GNOME in the rehearsal guest

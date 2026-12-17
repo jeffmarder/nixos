@@ -1,4 +1,4 @@
-# One environment, different devices
+# One person, many environments and devices
 
 The central distinction in this configuration is between three things.
 
@@ -10,7 +10,7 @@ Each can change independently. When I replace a laptop, I keep my preferences. W
 
 Test those boundaries in both directions. Two machines can support inference while I enable it on only one. Two desktops on the same laptop can implement the same touchpad choice differently. A setting that goes unapplied can point to a gap in our implementation, a limitation of the software or missing hardware. Find out which before deciding what to do about it.
 
-This work started at [jeffmarder/nixos at 73cfb46](https://github.com/jeffmarder/nixos/tree/73cfb467ae1fea86b3b7b3c6b9ba796aa5fda4f4). This brief records the decisions since then and the remaining GNOME trial.
+This work started at [jeffmarder/nixos at 73cfb46](https://github.com/jeffmarder/nixos/tree/73cfb467ae1fea86b3b7b3c6b9ba796aa5fda4f4). This brief records the decisions since then and the experiments still to run.
 
 > Someone who knows NixOS should already know how to use this system.
 
@@ -18,7 +18,23 @@ This work started at [jeffmarder/nixos at 73cfb46](https://github.com/jeffmarder
 
 Once I have my desktop, terminal or development environment the way I like it, I want it to follow me to every device where I use it. I want Plasma to feel like my Plasma and GNOME to feel like my GNOME. Each should make the most of what it offers.
 
-I should be able to read `environment.nix` and see my choices, the rules I use to adapt them and the exceptions I've made. I still expect to do most tinkering in modules. Adding a development utility should be a one-line edit.
+I should be able to read an environment's declaration and see my choices, the rules I use to adapt them and the exceptions I've made. Today I start in `environment.nix`. Adding a development utility should be a one-line edit.
+
+## Preferences are shared by intent. Implementations are shared by capability.
+
+Choosing the same software in two environments doesn't mean I want the same configuration. I should be able to share as much or as little as I want, from a single preference to an entire environment. Two settings can have the same value today and still change independently tomorrow.
+
+Each environment should follow me to the devices where I use it and adapt to each one. Which environments I make available on a device and which one boots by default are deployment choices. Changing the default shouldn't change what any environment inherits.
+
+## An environment should be reproducible enough to be disposable
+
+I should be free to explore, modify, replace or discard an environment while retaining my personal data and the preferences I've chosen to preserve. Experimentation should help me discover those preferences. Declaration should make them reproducible.
+
+I want to be able to distrohop on one NixOS installation. I could choose GNOME, COSMIC or Hyprland at boot, each with its own applications and writable home. I could even try two different sets of applications under Plasma. Each environment should be there as I left it when I come back. I should be able to throw any one of them away without disturbing the others.
+
+The practical test is whether I can work on the same project all week across several desktops. When I return to Plasma, I want to see every edit I made to my work and none of the changes another desktop made to my settings. If I decide to keep a preference, the resulting declaration should work after I remove the experimental tooling.
+
+The [Playground prototype](tests/playground/README.md) tested one private Plasma home in a VM. Multiple independent homes and access to shared files are still proposals. Start with an isolated GNOME home and read-only access to a directory of synthetic documents. Check alternate paths, indexing, backups and snapshot recovery before trusting the separation. Then test that edits to explicitly writable documents survive discard.
 
 ## Three questions for any preference
 
@@ -50,7 +66,7 @@ Use the Nix module system for types, merging, priorities and conditional definit
 
 ## What we've tried
 
-The [preference experiment](experiments/preferences.nix) exercises literals, device and policy changes, overrides and invalid values. We originally accepted a function as the option value and converted it in the option declaration. That required each option to opt in. Moving the expression into the module gives the same choices to ordinary typed options. The [integration checks](tests/default.nix) verify what applications and services receive.
+We originally accepted a function as the option value and converted it in the option declaration. That required each option to opt in. Moving the expression into the module gives the same choices to ordinary typed options. The [font check](tests/default.nix) exercises literals, display and policy changes, overrides and invalid values. It also checks what Kitty and Ghostty receive.
 
 ## Cases the model must handle
 
@@ -60,7 +76,7 @@ Use these to test the general rules. Keep knowledge of these cases out of the re
 
 Font size is a good first test. Kitty and Ghostty share `my.terminal.font.size`. Plasma uses `my.plasma.font.size`. Both are 11 today. Changing either must leave the other alone. Let GNOME choose its own interface fonts.
 
-Leave the four virtual desktops in one row in `modules/plasma.nix`. Try GNOME with dynamic workspaces. Each desktop owns its workspace behavior, including whether a count makes sense at all.
+My current Plasma environment uses four virtual desktops in one row. I want to be able to try nine in a grid in another Plasma environment. Both can use Plasma Manager and share my Dolphin preferences. Changing the grid should leave the first environment alone. Changing a shared Dolphin preference should reach both. GNOME can keep its dynamic workspaces.
 
 My preferred browser follows me everywhere. A display might warrant different scaling or a different font size. Preserve today's values until I choose an adjustment. Test adaptation with a hypothetical rule without making it my policy.
 

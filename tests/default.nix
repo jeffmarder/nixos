@@ -11,6 +11,9 @@ let
   personal = system: system.config.home-manager.users.${system.config.my.identity.username};
   displayCommand = home: builtins.head home.systemd.user.services.display-scale.Service.ExecStart;
   fw13Home = personal fw13;
+  fw13WithoutChargeControl = fw13.extendModules {
+    modules = [ { my.device.capabilities.chargeControl = lib.mkForce false; } ];
+  };
   fwdesktopHome = personal fwdesktop;
   withoutDevelopment = fwdesktop.extendModules {
     modules = [ { disabledModules = [ ../modules/development.nix ]; } ];
@@ -28,6 +31,7 @@ let
       ({ lib, ... }: {
         my.plasma.font.size = lib.mkForce 14;
         my.when.laptop.touchpad.tapToClick = lib.mkForce true;
+        my.when.laptop.touchpad.naturalScroll = lib.mkForce false;
         my.when.laptop.power.suspendOnAC = lib.mkForce true;
         my.when.laptop.power.battery = lib.mkForce "balanced";
         my.when.laptop.power.chargeLimit = lib.mkForce 90;
@@ -36,19 +40,38 @@ let
   };
   trialHome = personal trial;
   ghostty = trial.config.specialisation.ghostty.configuration;
+  playground = trial.config.specialisation.playground.configuration;
   gnomeBoot = trial.config.specialisation.gnome.configuration;
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
+  playground =
+    let
+      files = playground.home-manager.users.${playground.my.identity.username}.programs.plasma.configFile;
+      group = "Libinput/${playground.my.device.touchpadId}";
+    in
+    assert builtins.all (system: !(system.config.specialisation ? playground)) devices;
+    assert playground.fileSystems."/home".neededForBoot;
+    assert builtins.elem "subvol=/@home/.playground" playground.fileSystems."/home".options;
+    assert !(playground.fileSystems ? "/home/.snapshots") && !playground.my.system.snapshots.enable;
+    assert playground.my.effective.chargeLimit == trial.config.my.effective.chargeLimit;
+    assert files.kdeglobals.KDE.AnimationDurationFactor.persistent;
+    assert files.kcminputrc."${group}".NaturalScroll.persistent;
+    assert files.kcminputrc."${group}".TapToClick.value;
+    assert files.kdeglobals.General.TerminalApplication.value == trial.config.my.graphical.terminal;
+    vm.pkgs.runCommand "playground-check" { nativeBuildInputs = [ vm.pkgs.python3 ]; } ''
+      export PYTHONPATH=${../experiments}
+      python3 ${./playground/test.py}
+      touch "$out"
+    '';
+
   laptop =
     let
       plasma = system: (personal system).programs.plasma.configFile;
       touchpad = system: (plasma system).kcminputrc."Libinput/${system.config.my.device.touchpadId}";
       power = system: (plasma system).powerdevilrc;
       charge = system: system.config.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
-      unsupported = fw13.extendModules {
-        modules = [ { my.device.capabilities.chargeControl = lib.mkForce false; } ];
-      };
+      unsupported = fw13WithoutChargeControl;
       exact = unsupported.extendModules {
         modules = [ { my.when.laptop.power.chargeLimit = lib.mkForce 80; } ];
       };
@@ -66,7 +89,9 @@ in
     in
     assert fw13.config.my.device.type == "laptop";
     assert fwdesktop.config.my.device.type == "desktop" && vm.config.my.device.type == "vm";
-    assert (touchpad fw13).ClickMethod.value == 2 && (touchpad fw13).NaturalScroll.value;
+    assert (touchpad fw13).ClickMethod.value == 2;
+    assert (touchpad fw13).NaturalScroll.value == fw13.config.my.when.laptop.touchpad.naturalScroll;
+    assert !(touchpad trial).NaturalScroll.value;
     assert !(touchpad fw13).TapToClick.value && (touchpad trial).TapToClick.value;
     assert (power fw13)."AC/Performance".PowerProfile.value == "balanced";
     assert (power fw13)."AC/SuspendAndShutdown".AutoSuspendAction.value == 0;
@@ -138,18 +163,26 @@ in
             && builtins.elem ext.extensionUuid enabled) extensions
           && (settings ? "org/gnome/desktop/peripherals/touchpad") == laptop
           && (settings ? "org/gnome/settings-daemon/plugins/power") == laptop
-          && (c.systemd.services ? framework-charge-limit) == laptop
           && c.virtualisation.podman.enable && home.programs.vscodium.enable
           && c.programs.steam.enable == c.my.gaming.enable
           && c.virtualisation.libvirtd.enable == c.my.virtualization.enable
           && c.services.ollama.enable == c.my.localInference.enable
           && hasPackage home "kitty" && hasPackage home "dotwork";
+      unsupported = gnome fw13WithoutChargeControl;
       laptopSettings = (personal (builtins.head gnomeDevices)).dconf.settings;
       trialSettings = gnomeBoot.home-manager.users.${gnomeBoot.my.identity.username}.dconf.settings;
       touchpad = laptopSettings."org/gnome/desktop/peripherals/touchpad";
     in
+    assert unsupported.config.my.effective.chargeLimit == null;
+    assert !(unsupported.config.systemd.services ? framework-charge-limit);
+    assert check unsupported;
     assert builtins.all check gnomeDevices;
-    assert touchpad.natural-scroll && !touchpad.tap-to-click && touchpad.click-method == "fingers";
+    assert gnomeBoot.my.effective.chargeLimit == trial.config.my.effective.chargeLimit;
+    assert lib.hasSuffix "--charge-limit ${toString gnomeBoot.my.effective.chargeLimit}"
+      gnomeBoot.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
+    assert touchpad.natural-scroll == fw13.config.my.when.laptop.touchpad.naturalScroll;
+    assert !trialSettings."org/gnome/desktop/peripherals/touchpad".natural-scroll;
+    assert !touchpad.tap-to-click && touchpad.click-method == "fingers";
     assert laptopSettings."org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type == "nothing";
     assert trialSettings."org/gnome/desktop/peripherals/touchpad".tap-to-click;
     assert trialSettings."org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type == "suspend";
@@ -211,6 +244,7 @@ in
         home = personal system;
         plasma = home.programs.plasma;
         general = plasma.configFile.kdeglobals.General;
+        animation = plasma.configFile.kdeglobals.KDE.AnimationDurationFactor;
         rendering = home.fonts.fontconfig;
         konsole = plasma.configFile.plasmanotifyrc."Applications/org.kde.konsole";
         kwin = plasma.configFile.kwinrc;
@@ -223,7 +257,8 @@ in
         && kwin.Desktops.Number.value == 4 && kwin.Desktops.Rows.value == 1
         && kwin."Effect-overview".BorderActivate.value == 9
         && !plasma.configFile.klaunchrc.FeedbackStyle.BusyCursor.value
-        && plasma.configFile.kdeglobals.KDE.AnimationDurationFactor.value == 0.75
+        && !animation.persistent && builtins.isFloat animation.value && animation.value >= 0
+        && animation.value == fw13Home.programs.plasma.configFile.kdeglobals.KDE.AnimationDurationFactor.value
         && dolphin.HomeUrl.value == home.home.homeDirectory
         && !dolphin.RememberOpenedTabs.value && !dolphin.GlobalViewProps.value
         && dolphin.DynamicView.value
@@ -267,16 +302,15 @@ in
 
   fonts =
     let
-      withRule = system: system.extendModules {
-        modules = [
-          ({ config, ... }: {
-            my.terminal.font.size = lib.mkForce (
-              if config.my.display.scale == null then 12 else 13
-            );
-          })
-        ];
+      rule = { config, ... }: {
+        my.terminal.font.size = lib.mkForce (
+          if config.my.policy.rehearsal || config.my.display.scale == null then 12 else 13
+        );
       };
-      adapted = withRule fw13;
+      sizeWith = modules: (fw13.extendModules { inherit modules; }).config.my.terminal.font.size;
+      noScale = { my.display.scale = lib.mkForce null; };
+      rejected = module: !(builtins.tryEval (sizeWith [ module ])).success;
+      adapted = fw13.extendModules { modules = [ rule ]; };
       adaptedHome = personal adapted;
       adaptedGhostty = personal (adapted.extendModules { modules = [ ../experiments/ghostty.nix ]; });
       kittySize = home: size: hasLine home.xdg.configFile."kitty/kitty.conf" "font_size ${toString size}";
@@ -286,7 +320,18 @@ in
     assert kittySize trialHome fw13.config.my.terminal.font.size;
     assert ghosttySize ghosttyHome fw13.config.my.terminal.font.size;
     assert kittySize adaptedHome 13 && ghosttySize adaptedGhostty 13;
-    assert kittySize (personal (withRule vm)) 12;
+    assert kittySize (personal (vm.extendModules { modules = [ rule ]; })) 12;
+    assert sizeWith [ noScale ] == fw13.config.my.terminal.font.size;
+    assert sizeWith [ rule noScale ] == 12;
+    assert sizeWith [ rule { my.policy.rehearsal = true; } ] == 12;
+    assert sizeWith [ { my.terminal.font.size = lib.mkForce 12; } ] == 12;
+    assert rejected { my.terminal.font.size = lib.mkForce 0; };
+    assert rejected ({ config, ... }: {
+      my.terminal.font.size = lib.mkForce (if config.my.policy.rehearsal then 11 else 0);
+    });
+    assert rejected ({ config, ... }: {
+      my.terminal.font.size = lib.mkForce (if config.my.display.scale == null then 11 else "large");
+    });
     assert adaptedHome.programs.plasma.fonts.general.pointSize == fw13Home.programs.plasma.fonts.general.pointSize;
     assert builtins.all (system: kittySize (personal system) system.config.my.terminal.font.size) devices;
     assert !(trialHome.xdg.configFile ? "ghostty/config");

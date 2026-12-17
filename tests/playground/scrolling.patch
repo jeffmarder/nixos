@@ -1,0 +1,13 @@
+diff --git a/environment.nix b/environment.nix
+index d478c6a..e1531eb 100644
+--- a/environment.nix
++++ b/environment.nix
+@@ -21,7 +21,7 @@ in
+     when.laptop = {
+       touchpad = {
+         clickMethod = "clickfinger";
+-        naturalScroll = true;
++        naturalScroll = false;
+         tapToClick = false;
+       };
+       power = {
