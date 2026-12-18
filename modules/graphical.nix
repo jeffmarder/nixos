@@ -23,6 +23,11 @@ in
       firefox = "firefox.desktop";
     }.${config.my.graphical.browser};
 
+    environment.sessionVariables = {
+      BROWSER = config.my.graphical.browser;
+      TERMINAL = config.my.terminal.command;
+    };
+
     programs.firefox.enable = true;
     environment.systemPackages = with pkgs; [
       vivaldi brave google-chrome wl-clipboard vlc

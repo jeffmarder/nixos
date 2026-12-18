@@ -1,10 +1,12 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 
 let
   inherit (config.my) core identity;
   zsh = core.shell == "zsh";
 in
 {
+  imports = [ inputs.nix-index-database.nixosModules.default ];
+
   options.my.core.shell = lib.mkOption { type = lib.types.enum [ "zsh" "bash" ]; };
 
   config = {

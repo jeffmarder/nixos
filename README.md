@@ -158,6 +158,31 @@ nix build .#dotwork
 nix build .#wait-for-repo
 ```
 
+### Where did a setting come from?
+
+I use `config` to see the final value and `options` to find the files
+that supplied it. For example, these commands show which terminal the
+Ghostty build uses and trace the choice to [ghostty.nix](modules/ghostty.nix).
+
+```sh
+nix eval --raw .#nixosConfigurations.fw13-ghostty.config.my.terminal.command
+nix eval --json .#nixosConfigurations.fw13-ghostty.options.my.terminal.command.definitionsWithLocations
+```
+
+At login, `BROWSER` and `TERMINAL` follow the selected browser and terminal
+for programs that read those variables.
+
+### Which package provides a command?
+
+When I type a missing command in Zsh or Bash, the shell looks it up in
+the [prebuilt index](https://github.com/nix-community/nix-index-database).
+I can also look up an installed command. For example, this finds the
+package that provides `rg`.
+
+```sh
+nix-locate --whole-name --at-root '/bin/rg'
+```
+
 ## Hardware and boot
 
 Both machines use [nixos-hardware](https://github.com/NixOS/nixos-hardware).

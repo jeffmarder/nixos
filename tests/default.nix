@@ -108,6 +108,8 @@ in
           && c.services.displayManager.sessionData.sessionNames == entry.services.displayManager.sessionData.sessionNames
           && builtins.length c.services.displayManager.sessionData.sessionNames == 1
           && c.my.terminal.command == entry.my.terminal.command
+          && c.environment.sessionVariables.TERMINAL == c.my.terminal.command
+          && entry.environment.sessionVariables.TERMINAL == c.my.terminal.command
           && c.my.terminal.desktopFile == entry.my.terminal.desktopFile;
       shared = c:
         c.fileSystems."/home".options == trial.config.fileSystems."/home".options
@@ -296,6 +298,8 @@ in
         modules = [ { my.graphical.browser = lib.mkForce alternate; } ];
       };
     in
+    assert vm.config.environment.sessionVariables.BROWSER == vm.config.my.graphical.browser;
+    assert otherBrowser.config.environment.sessionVariables.BROWSER == alternate;
     assert !(fw13Home.xdg.configFile ? "mimeapps.list");
     fw13.pkgs.runCommand "browser-defaults-check" { } ''
       export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/home/.config"
@@ -666,6 +670,8 @@ in
     assert !(hasPackage ghosttyHome "kitty");
     assert !(ghosttyHome.xdg.configFile ? "kitty/kitty.conf");
     assert fw13Home.programs.zsh.oh-my-zsh.enable;
+    assert fw13.config.programs.nix-index.enable;
+    assert fw13.config.programs.nix-index.enableZshIntegration;
     assert !(fw13Home.home.file ? ".oh-my-zsh");
     assert map (system: system.config.networking.hostName) devices == [ "fw13" "fwdesktop" "vm" ];
     assert trial.config.networking.hostName == fw13.config.networking.hostName;
