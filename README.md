@@ -21,7 +21,7 @@ one line and the change follows me across all four desktops.
 All three devices use Plasma, Kitty, Zsh and Helix by default.
 
 [Rebuild](#rebuild) · [Storage and snapshots](#storage-and-snapshots) ·
-[Install in a VM](#install-in-a-vm) · [Checks](#checks)
+[Preview a desktop](#preview-a-desktop) · [Install in a VM](#install-in-a-vm) · [Checks](#checks)
 
 ## Rebuild
 
@@ -41,6 +41,13 @@ when I change desktops.
 For example, `nh os boot . -H fw13-gnome` makes GNOME the default on the
 next laptop boot. To choose among desktops at boot, I use
 [`fw13-boot-menu`](#trying-another-environment-at-boot).
+
+The generation description includes the environment tag, such as
+`gnome` or `plasma-ghostty`. To identify the configuration commit of
+the running system, use `nixos-version --configuration-revision`.
+A `-dirty` suffix means the build included uncommitted changes.
+The commit alone cannot reproduce those changes. A copy without Git
+metadata may have no revision.
 
 If `nh` isn't installed yet, the flake provides it. On the laptop I'd run
 `nix run .#nh -- os switch . -H fw13`.
@@ -418,6 +425,27 @@ On a new device restore the encrypted file and provision a matching age
 key through a secure channel. Keep the key readable only by its owner.
 The encrypted file still exposes variable names. Keep it outside Git.
 
+## Preview a desktop
+
+I can try Plasma or GNOME in a disposable QEMU guest without changing
+the host's boot menu. Run one of these pairs from a graphical session.
+
+```sh
+nix build .#nixosConfigurations.vm.config.system.build.vm
+./result/bin/run-vm-vm
+```
+
+```sh
+nix build .#nixosConfigurations.vm-gnome.config.system.build.vm
+./result/bin/run-vm-vm
+```
+
+Each preview uses four virtual CPUs, 4 GiB of RAM and a temporary root
+filesystem. It logs into the desktop automatically. Shutting down the
+guest discards its changes. The preview skips Btrfs snapshots and Flathub
+setup. These settings apply only to the [QEMU preview](devices/qemu.nix).
+The installed guest still requires a disk passphrase and a normal login.
+
 ## Install in a VM
 
 I use [the VM target](devices/qemu.nix) in virt-manager to test the
@@ -576,6 +604,17 @@ nix build --no-link .#nixosConfigurations.fwdesktop.config.system.build.toplevel
 
 The [checks](tests/default.nix) also cover a desktop with a touchpad and
 a battery-powered device without a touchpad or backlight control.
-Run the full suite with `nix flake check`, or run just the disposable
-Btrfs VM test with
-`nix build --no-link .#checks.x86_64-linux.home-snapshot`.
+Run the full suite with `nix flake check`. To run the VM checks individually
+on a KVM-capable builder, use
+
+```sh
+nix build --no-link -L .#checks.x86_64-linux.home-snapshot
+nix build --no-link -L .#checks.x86_64-linux.install
+```
+
+The [installation test](tests/install.nix) uses Disko to format a disposable
+disk and boot the installed system under UEFI. It checks LUKS, Btrfs mounts,
+Home Manager activation, the snapshot timer and all three snapshot exclusions.
+It uses a public test key, a shared Nix store and a text-mode boot. The
+[manual rehearsal](#install-in-a-vm) also covers the passphrase prompt,
+installer commands and graphical login.

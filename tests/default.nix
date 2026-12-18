@@ -99,10 +99,12 @@ in
       hypr = entries.hyprland.configuration;
       home = c: c.home-manager.users.${c.my.identity.username};
       lua = (home hypr).xdg.configFile."hypr/hyprland.lua";
-      matches = system: entry:
+      matches = tag: system: entry:
         let c = system.config;
         in c.networking.hostName == fw13.config.networking.hostName
           && entry.networking.hostName == c.networking.hostName
+          && c.system.nixos.tags == [ tag ]
+          && entry.system.nixos.tags == [ tag ]
           && c.services.displayManager.sessionData.sessionNames == entry.services.displayManager.sessionData.sessionNames
           && builtins.length c.services.displayManager.sessionData.sessionNames == 1
           && c.my.terminal.command == entry.my.terminal.command
@@ -116,10 +118,10 @@ in
         && !((home c).programs.plasma.enable or false)
         && !((home c).systemd.user.services ? display-scale);
     in
-    assert matches systems.fw13-gnome gnomeBoot;
-    assert matches systems.fw13-cosmic cosmic;
-    assert matches systems.fw13-hyprland hypr;
-    assert matches systems.fw13-ghostty ghostty;
+    assert matches "gnome" systems.fw13-gnome gnomeBoot;
+    assert matches "cosmic" systems.fw13-cosmic cosmic;
+    assert matches "hyprland" systems.fw13-hyprland hypr;
+    assert matches "plasma-ghostty" systems.fw13-ghostty ghostty;
     assert builtins.all shared [ gnomeBoot cosmic hypr ];
     assert lib.hasInfix "natural_scroll: Some(false)" (home cosmic).xdg.configFile."cosmic/com.system76.CosmicComp/v1/input_touchpad".text;
     assert cosmic.services.desktopManager.cosmic.enable && cosmic.services.displayManager.cosmic-greeter.enable;
@@ -204,6 +206,8 @@ in
         inherit (system.config) boot services;
         lts = system.config.specialisation.lts.configuration;
       in boot.kernelPackages.kernel.version == system.pkgs.linuxPackages_latest.kernel.version
+        && system.config.system.nixos.tags == [ "plasma" ]
+        && lts.system.nixos.tags == [ "plasma" ]
         && boot.plymouth.enable && boot.plymouth.theme == "bgrt"
         && builtins.elem "splash" boot.kernelParams
         && builtins.elem "sysinit.target" boot.initrd.systemd.services.plymouth-start.wantedBy
@@ -497,6 +501,7 @@ in
     command = fw13Home.programs.zsh.shellAliases.with-secrets;
   };
 
+  install = import ./install.nix vm;
   home-snapshot = import ./home-snapshot.nix { pkgs = fw13.pkgs; };
 
   # Build the generated scripts so ShellCheck sees each device's JSON rule.
@@ -593,6 +598,20 @@ in
       guest = vm.config;
       home = personal vm;
     in
+    assert builtins.all (system:
+      let
+        installed = system.config;
+        preview = installed.virtualisation.vmVariant;
+      in !installed.services.displayManager.autoLogin.enable
+        && installed.disko.devices.disk.main.content.partitions.root.content.askPassword
+        && installed.boot.initrd.luks.devices.cryptroot.keyFile == null
+        && preview.services.displayManager.autoLogin.enable
+        && preview.services.displayManager.autoLogin.user == installed.my.identity.username
+        && preview.fileSystems."/".fsType == "tmpfs"
+        && preview.boot.initrd.luks.devices == { }
+        && !(preview.systemd.services ? home-subvolumes)
+        && preview.virtualisation.cores == 4 && preview.virtualisation.memorySize == 4096
+    ) [ vm gnomeGuest ];
     assert guest.services.qemuGuest.enable && guest.services.spice-vdagentd.enable;
     assert builtins.elem "virtio_blk" guest.boot.initrd.availableKernelModules;
     assert guest.disko.devices.disk.main.device == "/dev/vda";

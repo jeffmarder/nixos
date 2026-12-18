@@ -61,6 +61,7 @@ in
     nixpkgs.config.allowUnfree = true;
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     programs.nh.enable = true;
+    system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
     system.stateVersion = "26.11";
 
     users.users.${config.my.identity.username} = {
