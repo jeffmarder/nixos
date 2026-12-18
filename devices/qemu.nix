@@ -8,8 +8,7 @@
   services.qemuGuest.enable = true;
   services.spice-vdagentd.enable = true;
 
-  my.device = {
-    type = "vm";
-    disk = "/dev/vda";
-  };
+  disko.devices.disk.main.device = "/dev/vda";
+
+  my.device.id = "vm";
 }

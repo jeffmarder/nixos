@@ -13,38 +13,24 @@ let
   };
 
   inherit (config.my) device;
-  laptop = device.type == "laptop";
-  request = config.my.when.laptop.power.chargeLimit;
-  unsupported = laptop && request != null && !device.capabilities.chargeControl;
+  inherit (device.capabilities) battery chargeControl;
+  request = config.my.power.chargeLimit;
+  unsupported = battery && request != null && !chargeControl;
   reason = "Requested a battery limit of ${toString request.value}%, but ${device.id} lacks charge control.";
 in
 {
   options.my = {
-    device.touchpadId = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-    };
-    device.capabilities.chargeControl = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Whether the device implements a battery charge limit.";
-    };
+    device.capabilities.battery = lib.mkEnableOption "battery power management";
+    device.capabilities.chargeControl = lib.mkEnableOption "battery charge control";
 
-    when.laptop = {
-      touchpad = {
-        clickMethod = lib.mkOption { type = lib.types.enum [ "buttonAreas" "clickfinger" ]; };
-        naturalScroll = lib.mkOption { type = lib.types.bool; };
-        tapToClick = lib.mkOption { type = lib.types.bool; };
-      };
-      power = {
-        ac = powerProfile;
-        battery = powerProfile;
-        suspendOnAC = lib.mkOption { type = lib.types.bool; };
-        chargeLimit = lib.mkOption {
-          type = lib.types.nullOr (omittable chargePercent);
-          default = null;
-          description = "Requested battery charge limit in percent, or null to leave it alone.";
-        };
+    power = {
+      ac = powerProfile;
+      battery = powerProfile;
+      suspendOnAC = lib.mkOption { type = lib.types.bool; };
+      chargeLimit = lib.mkOption {
+        type = lib.types.nullOr (omittable chargePercent);
+        default = null;
+        description = "Requested battery charge limit in percent, or null to leave it alone.";
       };
     };
 
@@ -57,7 +43,7 @@ in
 
   config = {
     my.effective.chargeLimit =
-      if laptop && request != null && device.capabilities.chargeControl then request.value else null;
+      if battery && request != null && chargeControl then request.value else null;
 
     warnings = lib.optional (unsupported && request.allowOmission) "${reason} Leaving the limit unchanged.";
     assertions = lib.optional unsupported
@@ -66,7 +52,7 @@ in
         message = "${reason} Provide charge control, allow omission or set the limit to null.";
       };
 
-    services = lib.mkIf laptop {
+    services = lib.mkIf battery {
       power-profiles-daemon.enable = true;
       upower.enable = true;
     };

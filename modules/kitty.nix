@@ -1,7 +1,12 @@
-{ config, lib, pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
-  home-manager.users.${config.my.identity.username} = lib.mkIf (config.my.graphical.terminal == "kitty") {
+  my.terminal = {
+    command = "kitty";
+    desktopFile = "kitty.desktop";
+  };
+
+  home-manager.users.${config.my.identity.username} = {
     home.packages = [ pkgs.kitty ];
     xdg.configFile = {
       "kitty/kitty.conf".text = ''

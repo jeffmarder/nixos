@@ -1,23 +1,28 @@
 { config, lib, pkgs, ... }:
 
 let
-  graphical = config.my.graphical;
-  browser = {
-    vivaldi = "vivaldi-stable.desktop";
-    firefox = "firefox.desktop";
-  }.${graphical.browser};
+  launchInfo = lib.mkOption {
+    type = lib.types.nonEmptyStr;
+    readOnly = true;
+  };
 in
 {
   options.my = {
-    graphical = {
-      environment = lib.mkOption { type = lib.types.enum [ "plasma" "gnome" "cosmic" "hyprland" ]; };
-      terminal = lib.mkOption { type = lib.types.enum [ "kitty" "ghostty" ]; };
-      browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
+    graphical.browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
+    graphical.browserDesktopFile = launchInfo;
+    terminal = {
+      font.size = lib.mkOption { type = lib.types.ints.positive; };
+      command = launchInfo;
+      desktopFile = launchInfo;
     };
-    terminal.font.size = lib.mkOption { type = lib.types.ints.positive; };
   };
 
   config = {
+    my.graphical.browserDesktopFile = {
+      vivaldi = "vivaldi-stable.desktop";
+      firefox = "firefox.desktop";
+    }.${config.my.graphical.browser};
+
     programs.firefox.enable = true;
     environment.systemPackages = with pkgs; [
       vivaldi brave google-chrome wl-clipboard vlc
@@ -28,7 +33,7 @@ in
     systemd.services.flathub = {
       description = "Add Flathub to the system Flatpak installation";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
+      after = [ "network.target" ];
       path = [ config.services.flatpak.package pkgs.gnugrep ];
       serviceConfig = {
         Type = "oneshot";
@@ -53,14 +58,12 @@ in
     };
 
     home-manager.users.${config.my.identity.username} = { lib, ... }: {
-      programs.plasma.configFile.kdeglobals.General.BrowserApplication =
-        lib.mkIf (graphical.environment == "plasma") browser;
       # Applications register their own URL handlers in this file.
       home.activation.browserDefaults = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         for mime in text/html x-scheme-handler/http x-scheme-handler/https; do
           run ${pkgs.kdePackages.kconfig}/bin/kwriteconfig6 \
             --file "$HOME/.config/mimeapps.list" --group 'Default Applications' \
-            --key "$mime" ${lib.escapeShellArg browser}
+            --key "$mime" ${lib.escapeShellArg config.my.graphical.browserDesktopFile}
         done
       '';
     };

@@ -1,8 +1,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  inherit (config.my) device graphical identity;
-  inherit (config.my.when.laptop) power touchpad;
+  inherit (config.my) device identity power touchpad;
   extensions = with pkgs.gnomeExtensions; [
     clipboard-indicator
     appindicator
@@ -10,29 +9,33 @@ let
   ];
 in
 {
-  config = lib.mkIf (graphical.environment == "gnome") {
-    services.desktopManager.gnome.enable = true;
-    services.displayManager.gdm.enable = true;
-    environment.sessionVariables.GNOME_SHELL_SLOWDOWN_FACTOR = "0.85";
+  services.desktopManager.gnome.enable = true;
+  services.displayManager.gdm.enable = true;
+  environment.sessionVariables.GNOME_SHELL_SLOWDOWN_FACTOR = "0.85";
 
-    home-manager.users.${identity.username} = {
-      home.packages = extensions;
-      dconf.settings = {
-        "org/gnome/shell" = {
-          disable-user-extensions = false;
-          enabled-extensions = map (extension: extension.extensionUuid) extensions;
-        };
-        "org/gnome/shell/extensions/clipboard-indicator".cache-only-favorites = true;
-        "org/gnome/mutter".dynamic-workspaces = true;
-      } // lib.optionalAttrs (device.type == "laptop") {
-        "org/gnome/desktop/peripherals/touchpad" = {
-          click-method = { buttonAreas = "areas"; clickfinger = "fingers"; }.${touchpad.clickMethod};
-          natural-scroll = touchpad.naturalScroll;
-          tap-to-click = touchpad.tapToClick;
-        };
-        "org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type =
-          if power.suspendOnAC then "suspend" else "nothing";
+  home-manager.users.${identity.username} = {
+    home.packages = extensions;
+    dconf.settings = {
+      # Plasma's kde-gtk-config writes Breeze into these shared keys at login.
+      "org/gnome/desktop/interface" = {
+        cursor-theme = "Adwaita";
+        icon-theme = "Adwaita";
       };
+      "org/gnome/shell" = {
+        disable-user-extensions = false;
+        enabled-extensions = map (extension: extension.extensionUuid) extensions;
+      };
+      "org/gnome/shell/extensions/clipboard-indicator".cache-only-favorites = true;
+      "org/gnome/mutter".dynamic-workspaces = true;
+    } // lib.optionalAttrs (device.touchpadId != null) {
+      "org/gnome/desktop/peripherals/touchpad" = {
+        click-method = { buttonAreas = "areas"; clickfinger = "fingers"; }.${touchpad.clickMethod};
+        natural-scroll = touchpad.naturalScroll;
+        tap-to-click = touchpad.tapToClick;
+      };
+    } // lib.optionalAttrs device.capabilities.battery {
+      "org/gnome/settings-daemon/plugins/power".sleep-inactive-ac-type =
+        if power.suspendOnAC then "suspend" else "nothing";
     };
   };
 }

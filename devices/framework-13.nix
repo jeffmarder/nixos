@@ -8,13 +8,16 @@ in
     inputs.nixos-hardware.nixosModules.framework-amd-ai-300-series
   ];
 
+  disko.devices.disk.main.device = "/dev/nvme0n1";
+
   my.device = {
-    type = "laptop";
+    id = "fw13";
+    capabilities.battery = true;
+    capabilities.backlight = true;
     capabilities.vulkanInference = true;
     capabilities.chargeControl = true;
     display.connector = "eDP-1";
     touchpadId = "2362/628/PIXA3854:00 093A:0274 Touchpad";
-    disk = "/dev/nvme0n1";
   };
 
   services.fprintd.enable = true;

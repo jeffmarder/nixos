@@ -6,7 +6,7 @@
   ];
 
   my.device = {
-    type = "desktop";
+    id = "fwdesktop";
     display.resolution = "3840x2160";
     capabilities.vulkanInference = true;
   };

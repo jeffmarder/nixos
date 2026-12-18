@@ -1,7 +1,12 @@
-{ config, lib, pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
-  home-manager.users.${config.my.identity.username} = lib.mkIf (config.my.graphical.terminal == "ghostty") {
+  my.terminal = {
+    command = "ghostty";
+    desktopFile = "com.mitchellh.ghostty.desktop";
+  };
+
+  home-manager.users.${config.my.identity.username} = {
     home.packages = [ pkgs.ghostty ];
     xdg.configFile."ghostty/config".text = ''
       font-size = ${toString config.my.terminal.font.size}

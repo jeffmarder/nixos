@@ -5,10 +5,7 @@ let
   zsh = core.shell == "zsh";
 in
 {
-  options.my.core = {
-    shell = lib.mkOption { type = lib.types.enum [ "zsh" "bash" ]; };
-    editor = lib.mkOption { type = lib.types.enum [ "helix" ]; };
-  };
+  options.my.core.shell = lib.mkOption { type = lib.types.enum [ "zsh" "bash" ]; };
 
   config = {
     programs.zsh.enable = zsh;
@@ -36,7 +33,7 @@ in
         package = null;
       };
       programs.helix = {
-        enable = core.editor == "helix";
+        enable = true;
         defaultEditor = true;
         settings = builtins.fromTOML (builtins.readFile ./helix.toml);
       };

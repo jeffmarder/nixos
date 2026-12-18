@@ -28,42 +28,44 @@
   };
 
   outputs =
-    { nixpkgs, home-manager, ... }@inputs:
+    { nixpkgs, ... }@inputs:
     let
-      device = name: module: nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit inputs; };
-        modules = [
-          home-manager.nixosModules.home-manager
-          ./base.nix
-          ./environment.nix
-          ./modules
-          module
-          {
-            my.device.id = name;
-            networking.hostName = nixpkgs.lib.mkDefault name;
-          }
-        ];
+      build = { device, rehearsal ? false }: environment: nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit inputs rehearsal; };
+        modules = [ ./configuration.nix device environment ];
       };
-      fw13 = device "fw13" ./devices/framework-13.nix;
-      fwdesktop = device "fwdesktop" ./devices/framework-desktop.nix;
-      vm = device "vm" {
-        imports = [ ./devices/qemu.nix ];
-        my.policy.rehearsal = true;
+
+      laptop = build { device = ./devices/framework-13.nix; };
+      desktop = build { device = ./devices/framework-desktop.nix; };
+      guest = build { device = ./devices/qemu.nix; rehearsal = true; };
+
+      systems = rec {
+        fw13-plasma = laptop ./environments/plasma.nix;
+        fw13-gnome = laptop ./environments/gnome.nix;
+        fw13-cosmic = laptop ./environments/cosmic.nix;
+        fw13-hyprland = laptop ./environments/hyprland.nix;
+        fw13-ghostty = laptop ./environments/plasma-ghostty.nix;
+        fwdesktop-plasma = desktop ./environments/plasma.nix;
+        vm-plasma = guest ./environments/plasma.nix;
+        vm-gnome = guest ./environments/gnome.nix;
+
+        fw13-boot-menu = fw13-plasma.extendModules {
+          modules = [ ./environments/boot-menu.nix ];
+        };
+
+        fw13 = fw13-plasma;
+        fwdesktop = fwdesktop-plasma;
+        vm = vm-plasma;
       };
     in
     {
-      nixosConfigurations = {
-        inherit fw13 fwdesktop vm;
-        vm-gnome = vm.extendModules { modules = [ ./experiments/gnome.nix ]; };
-        fw13-ghostty = fw13.extendModules { modules = [ ./experiments/ghostty.nix ]; };
-        fw13-experiments = fw13.extendModules { modules = [ ./experiments/fw13.nix ]; };
-      };
+      nixosConfigurations = systems;
 
       packages.x86_64-linux =
         let pkgs = nixpkgs.legacyPackages.x86_64-linux;
         in (import ./packages { inherit inputs pkgs; }) // {
           inherit (pkgs) nh;
         };
-      checks.x86_64-linux = import ./tests { inherit fw13 fwdesktop vm; };
+      checks.x86_64-linux = import ./tests systems;
     };
 }

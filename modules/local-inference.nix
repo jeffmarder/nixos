@@ -14,7 +14,7 @@
         assertion = config.my.device.capabilities.vulkanInference;
         message = ''
           Local inference was requested on ${config.my.device.id}, but my.device.capabilities.vulkanInference is false.
-          Remove this device from the local inference list in environment.nix or verify Vulkan support and declare it in the device module.
+          Remove this device from the local inference list in configuration.nix or verify Vulkan support and declare it in the device module.
         '';
       }
     ];

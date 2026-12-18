@@ -1,9 +1,13 @@
 # My NixOS configuration
 
+I build the same [shared configuration](configuration.nix) for a Framework 13,
+a Framework Desktop and a QEMU installation guest. The [flake](flake.nix)
+pairs it with a [device module](devices/) for each build.
+
 I keep three things separate.
 
-- **What I want.** I want tap-to-click off on any laptop I use. I set
-  that once in [environment.nix](environment.nix).
+- **What I want.** I want tap-to-click off on every touchpad I use. I set
+  that once in [configuration.nix](configuration.nix).
 - **What my hardware supports.** The [Framework 13 device module](devices/framework-13.nix)
   identifies the built-in touchpad. Its identifier stays with the laptop.
 - **How my chosen software implements it.** [Plasma](modules/plasma.nix)
@@ -14,9 +18,7 @@ If I replace the laptop, I still want tap-to-click off. If I switch
 desktops, it's still the same touchpad. If I change my mind, I edit
 one line and the change follows me across both desktops.
 
-I run NixOS on a Framework 13 and a Framework Desktop. Both use KDE
-Plasma, Kitty, Zsh and Helix. I also have a QEMU guest for testing
-installs.
+All three use Plasma, Kitty, Zsh and Helix by default.
 
 [Rebuild](#rebuild) · [Storage and snapshots](#storage-and-snapshots) ·
 [Install in a VM](#install-in-a-vm) · [Checks](#checks)
@@ -54,13 +56,12 @@ that the existing tools can't express clearly. If I can't say, I leave it out.
    missing charge limit with a warning. I want an error if I request
    local inference on a machine without the required backend.
 
-A module should bring its own interface with it. For example,
-[gaming.nix](modules/gaming.nix) declares `my.gaming.enable` and puts
-Steam, GameMode and MangoHud behind it. To add a workflow I import
-its module in [modules/default.nix](modules/default.nix) and make my
-choice in [environment.nix](environment.nix). To remove it entirely,
-I remove the import and its settings together. Nix catches leftover
-assignments. To just turn gaming off I set `my.gaming.enable = false;`.
+I use an import when I want a whole set of tools and settings.
+For example, [gaming.nix](modules/gaming.nix) enables Steam, GameMode
+and 32-bit graphics and adds MangoHud to my home profile. I can remove
+all four choices by deleting one import in [configuration.nix](configuration.nix).
+For a preference several programs share, like terminal font size, I use
+a typed option.
 
 ## Where things live
 
@@ -69,36 +70,45 @@ Home Manager settings for a given program together. Adding a development tool is
 [development.nix](modules/development.nix).
 
 I use the development, productivity and media modules on every machine.
-The [flake](flake.nix) marks my install guest with `my.policy.rehearsal`.
-In [environment.nix](environment.nix) I use that policy to leave gaming
-and VM hosting out of the rehearsal. The guest still gets Podman and
-the rest of my development tools. I can check both choices with
+The flake passes `rehearsal` through `specialArgs` so it's available
+when Nix resolves imports. In [configuration.nix](configuration.nix) I
+leave gaming and VM hosting out of the rehearsal guest. I can check
+that it still gets Podman by inspecting the actual service options.
 
 ```sh
-nix eval --offline --json .#nixosConfigurations.vm.config.my --apply 'my: { inherit (my) gaming virtualization; }'
+nix eval --offline --json .#nixosConfigurations.vm.config --apply 'c: {
+  steam = c.programs.steam.enable;
+  hosting = c.virtualisation.libvirtd.enable;
+  podman = c.virtualisation.podman.enable;
+}'
 ```
 
-[flake.nix](flake.nix) puts each machine together. [base.nix](base.nix)
-sets up the account, Home Manager and the shared device and policy options.
-Each file in [devices/](devices/) sets the
-device type and includes the hardware support for that model. The
-boot settings and disk layout are shared by all three targets.
+The [flake](flake.nix) combines three modules for each build.
 
-In [environment.nix](environment.nix) I choose the browser and terminal
-under `my.graphical` and the Plasma fonts under `my.plasma.font`.
+- [configuration.nix](configuration.nix) sets up the account, Home Manager,
+  shared programs and preferences.
+- A [device](devices/) declares its ID, hardware support and capabilities.
+  Its ID is the default hostname.
+- An [environment](environments/) imports a desktop and a terminal.
+  The [boot menu](environments/boot-menu.nix) reuses those same files.
 
-I set touchpad and power preferences under `my.when.laptop`.
-[laptop.nix](modules/laptop.nix) declares those options, enables shared
-power services and works out which charge limit to apply.
-[Plasma](modules/plasma.nix) writes the KDE input and PowerDevil settings.
-[GNOME](modules/gnome.nix) writes its own dconf settings.
-The [Framework 13 module](devices/framework-13.nix) supplies the touchpad
-ID and uses `framework-tool` only when I request a charge limit.
+For example, `fw13-plasma` and `fw13-gnome` share a device and hostname.
+The short names `fw13`, `fwdesktop` and `vm` select their Plasma builds.
+
+I set `my.touchpad` once. When a device declares `my.device.touchpadId`,
+Plasma, GNOME, COSMIC and Hyprland each apply those preferences in their
+own format. Hyprland also enables workspace swipes. A desktop with a
+touchpad gets the same settings.
+
+[Power management](modules/power.nix) uses `my.power` on devices that declare
+a battery. Charge control and backlight control are separate capabilities.
+The [Framework 13 module](devices/framework-13.nix) runs `framework-tool`
+only when I request a charge limit.
 
 Kitty and Ghostty share `my.terminal.font.size`. I set it to 11 everywhere.
 Changing it leaves the Plasma fonts alone. If I wanted a different size
 on devices with a configured display scale, I could use `config.my.display.scale`
-inside the `my` block in `environment.nix`.
+inside the `my` block in `configuration.nix`.
 
 ```nix
 terminal.font.size = if config.my.display.scale == null then 12 else 13;
@@ -118,8 +128,6 @@ nix eval --offline .#nixosConfigurations.fw13.config.my.terminal.font.size
 | Desktop applications | [productivity.nix](modules/productivity.nix), [media.nix](modules/media.nix) |
 | Networking, VPNs or SSH access | [network.nix](modules/network.nix) |
 | Kernel, boot or disk layout | [boot.nix](modules/boot.nix), [storage.nix](modules/storage.nix) |
-
-[modules/default.nix](modules/default.nix) has the full import list.
 
 I use two of my own applications here. [Dotwork](modules/media.nix) is
 a QR code designer. Home Manager installs it alongside GIMP and Inkscape.
@@ -141,12 +149,12 @@ Both machines use [nixos-hardware](https://github.com/NixOS/nixos-hardware).
 The [laptop](devices/framework-13.nix) has a
 fingerprint reader and separate power profiles for AC and battery.
 I choose 170% scaling for its internal display and 200% for the desktop
-in `my.display.scale` in [environment.nix](environment.nix). The device
+in `my.display.scale` in [configuration.nix](configuration.nix). The device
 files identify the displays by connector or resolution. The display script runs at
 Wayland login and leaves the layout alone if it can't identify a single
 matching screen.
 
-I leave `my.when.laptop.power.chargeLimit` unset. The laptop stopped
+I leave `my.power.chargeLimit` unset. The laptop stopped
 charging at 80% and didn't resume. With the option unset, NixOS sends
 no charge-limit command, including any reset of an earlier limit.
 
@@ -160,12 +168,12 @@ nix eval --offline --json .#nixosConfigurations.fw13 --apply '
     trial = system.extendModules {
       modules = [ ({ lib, ... }: {
         my.device.capabilities.chargeControl = lib.mkForce false;
-        my.when.laptop.power.chargeLimit = { value = 80; allowOmission = true; };
+        my.power.chargeLimit = { value = 80; allowOmission = true; };
       }) ];
     };
     c = trial.config;
   in {
-    request = c.my.when.laptop.power.chargeLimit;
+    request = c.my.power.chargeLimit;
     supported = c.my.device.capabilities.chargeControl;
     effective = c.my.effective.chargeLimit;
     inherit (c) warnings;
@@ -176,8 +184,8 @@ Both Frameworks declare Vulkan inference support. I run
 [Ollama and llama.cpp](modules/local-inference.nix) only on the desktop.
 Ollama listens on localhost and leaves the firewall alone. To opt the
 laptop in too, I'd change the list in `my.localInference.enable`
-in [environment.nix](environment.nix) to `[ "fwdesktop" "fw13" ]`.
-Experiments share their base device's ID.
+in [configuration.nix](configuration.nix) to `[ "fwdesktop" "fw13" ]`.
+Every environment on a device uses the same device ID.
 
 I can see which devices I've opted in, which report support and where
 Ollama is enabled with
@@ -207,11 +215,11 @@ would jump. The default `bgrt` theme fixed that for me.
 
 ### Trying another environment at boot
 
-On the Framework 13 I can add [experiments](experiments/fw13.nix)
+On the Framework 13 I can add [boot entries](environments/boot-menu.nix)
 to the next boot menu without switching the running session.
 
 ```sh
-nh os boot . -H fw13-experiments
+nh os boot . -H fw13-boot-menu
 ```
 
 After rebooting I choose an entry from the new generation in systemd-boot.
@@ -228,12 +236,12 @@ can still be there when I switch back.
 | `(lts)` | Plasma | Kitty | LTS |
 
 To go back to Plasma I reboot and choose the default entry. From there,
-`nh os boot . -H fw13` leaves the experiments out of the next
+`nh os boot . -H fw13` leaves the extra desktop and terminal entries out of the next
 generation. Earlier generations keep their own entries.
 
 The terminal column shows my configured terminal. COSMIC also ships its
-own terminal. I'm starting with [COSMIC's defaults](modules/cosmic.nix)
-and its own greeter.
+own terminal. The [COSMIC module](modules/cosmic.nix) uses its own greeter
+and applies my touchpad preferences.
 
 ### Hyprland
 
@@ -263,7 +271,7 @@ pointer alignment on the laptop before relying on fractional scaling.
 
 ### GNOME in the rehearsal guest
 
-`vm-gnome` extends the rehearsal guest with [one override](experiments/gnome.nix).
+`vm-gnome` pairs the rehearsal guest with [GNOME](environments/gnome.nix).
 The usual `vm` target still uses Plasma. I can build both systems without
 switching the machine I'm on.
 
@@ -291,9 +299,9 @@ without assigning a launch shortcut.
 
 ### Trying Ghostty
 
-I use Kitty by default. The [Ghostty module](experiments/ghostty.nix)
-overrides the terminal setting on the laptop. I can also add it as a
-[boot option](experiments/fw13.nix) and keep Kitty as the default.
+I use Kitty by default. The [Ghostty build](environments/plasma-ghostty.nix)
+pairs Plasma with Ghostty. I can also add it as a
+[boot option](environments/boot-menu.nix) and keep Kitty as the default.
 
 | Command | Effect |
 | --- | --- |
@@ -346,7 +354,7 @@ bypass the guard. Images stored elsewhere under home are still included.
 
 ## Account and SSH
 
-Set `my.identity` in [environment.nix](environment.nix) before installing.
+Set `my.identity` in [configuration.nix](configuration.nix) before installing.
 The username is the login and Home Manager account. Git uses the name
 and email for commits. All three values are public. Changing the username
 later requires migrating the account and home directory.
@@ -457,7 +465,7 @@ cd /tmp/nixos
 ```sh
 test -d /sys/firmware/efi && echo 'Booted in UEFI mode'
 lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL
-nix eval .#nixosConfigurations.vm.config.my.device.disk
+nix eval .#nixosConfigurations.vm.config.disko.devices.disk.main.device
 nix eval .#nixosConfigurations.vm.config.system.build.toplevel.drvPath
 nix build --out-link /tmp/vm-layout .#nixosConfigurations.vm.config.system.build.formatMount
 ```
@@ -504,8 +512,8 @@ installer's temporary directory disappears on reboot.
 
 ```sh
 mkdir -p /mnt/etc/nixos
-cp -r flake.nix flake.lock base.nix environment.nix \
-  devices experiments modules packages tests README.md /mnt/etc/nixos/
+cp -r flake.nix flake.lock configuration.nix \
+  devices environments modules packages tests README.md /mnt/etc/nixos/
 poweroff
 ```
 
@@ -544,6 +552,7 @@ nix flake check --no-build
 nix build --no-link .#checks.x86_64-linux.workflows
 nix build --no-link .#checks.x86_64-linux.local-inference
 nix build --no-link .#checks.x86_64-linux.laptop
+nix build --no-link .#checks.x86_64-linux.touchpad
 nix eval --json .#nixosConfigurations.vm.config.my
 nix eval --json .#nixosConfigurations.fw13.config.my
 nix eval --json .#nixosConfigurations.fwdesktop.config.my
