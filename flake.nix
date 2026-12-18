@@ -63,14 +63,6 @@
         let pkgs = nixpkgs.legacyPackages.x86_64-linux;
         in (import ./packages { inherit inputs pkgs; }) // {
           inherit (pkgs) nh;
-          experiment = pkgs.writeShellApplication {
-            name = "experiment";
-            runtimeInputs = [ pkgs.python3 pkgs.util-linux pkgs.kdePackages.kconfig pkgs.git ];
-            text = ''
-              export PLAYGROUND_OBSERVE=${./experiments/observe.nix}
-              exec python3 ${./experiments/experiment.py} "$@"
-            '';
-          };
         };
       checks.x86_64-linux = import ./tests { inherit fw13 fwdesktop vm; };
     };

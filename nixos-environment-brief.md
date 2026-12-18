@@ -26,15 +26,15 @@ Choosing the same software in two environments doesn't mean I want the same conf
 
 Each environment should follow me to the devices where I use it and adapt to each one. Which environments I make available on a device and which one boots by default are deployment choices. Changing the default shouldn't change what any environment inherits.
 
-## An environment should be reproducible enough to be disposable
+## Trying another desktop with the same home
 
 I should be free to explore, modify, replace or discard an environment while retaining my personal data and the preferences I've chosen to preserve. Experimentation should help me discover those preferences. Declaration should make them reproducible.
 
-I want to be able to distrohop on one NixOS installation. I could choose GNOME, COSMIC or Hyprland at boot, each with its own applications and writable home. I could even try two different sets of applications under Plasma. Each environment should be there as I left it when I come back. I should be able to throw any one of them away without disturbing the others.
+I want to try different desktops on one NixOS installation. I might even try two different sets of applications under Plasma. For now they share my home directory.
 
-The practical test is whether I can work on the same project all week across several desktops. When I return to Plasma, I want to see every edit I made to my work and none of the changes another desktop made to my settings. If I decide to keep a preference, the resulting declaration should work after I remove the experimental tooling.
+The practical test is whether I can work on the same project all week across several desktops. Start by switching from Plasma to GNOME and back in a disposable guest. Check that my edits survive and record which settings actually get in the way when I return to Plasma. Use those observations to decide what to manage declaratively.
 
-The [Playground prototype](tests/playground/README.md) tested one private Plasma home in a VM. Multiple independent homes and access to shared files are still proposals. Start with an isolated GNOME home and read-only access to a directory of synthetic documents. Check alternate paths, indexing, backups and snapshot recovery before trusting the separation. Then test that edits to explicitly writable documents survive discard.
+The Playground prototype tested one private Plasma home in a VM. Its test results and replay instructions are in Git at `c9e494f:tests/playground/README.md`. I've set aside separate homes until the shared-home trial shows a reason to revisit them.
 
 ## Three questions for any preference
 
@@ -84,7 +84,7 @@ My preferred browser follows me everywhere. A display might warrant different sc
 
 I make my choices in `environment.nix`. The laptop module owns the options, shared power services and charge-limit decision. Each desktop translates those choices into its own settings. Plasma owns the KDE input and PowerDevil keys. GNOME owns its dconf keys. Adding another desktop should leave `laptop.nix` alone.
 
-I want an 80% charge limit on laptops. The Framework knows how to set it with `framework-tool`. On a laptop without a supported mechanism, omit that service, make the unmet request visible and keep the other power preferences. Keep touchpad identifiers and vendor-specific mechanisms with the device.
+Leave charging alone by default. The Framework knows how to set a requested limit with `framework-tool`. Test an optional 80% limit on a laptop without support. Omit the service, warn about the unmet request and keep the other power preferences. Keep touchpad identifiers and vendor-specific mechanisms with the device.
 
 ### Open question about software limits
 
@@ -114,7 +114,7 @@ Evaluate all six combinations through tests or `extendModules`. Keep the three e
 
 | Target | Expected under both Plasma and GNOME |
 | --- | --- |
-| Framework 13 | Laptop touchpad and power preferences, supported 80% charge limit, gaming and VM hosting, no local inference |
+| Framework 13 | Laptop touchpad and power preferences, no charge-limit service, gaming and VM hosting, no local inference |
 | Framework Desktop | Local inference, gaming and VM hosting, no laptop-only settings |
 | QEMU guest | Guest integration, development tools and Podman, no Steam, libvirt host, local inference or laptop-only settings |
 

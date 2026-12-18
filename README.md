@@ -50,7 +50,7 @@ that the existing tools can't express clearly. If I can't say, I leave it out.
    font size. Plasma owns its workspace layout on every machine.
 2. What needs to change on another device? Usually nothing. When it
    does, I write the condition alongside the choice in the module.
-3. What am I willing to accept if the hardware or software can't do it? I allow a
+3. What am I willing to accept if the hardware or software can't do it? I can allow a
    missing charge limit with a warning. I want an error if I request
    local inference on a machine without the required backend.
 
@@ -93,7 +93,7 @@ power services and works out which charge limit to apply.
 [Plasma](modules/plasma.nix) writes the KDE input and PowerDevil settings.
 [GNOME](modules/gnome.nix) writes its own dconf settings.
 The [Framework 13 module](devices/framework-13.nix) supplies the touchpad
-ID and sets the charge limit with `framework-tool`.
+ID and uses `framework-tool` only when I request a charge limit.
 
 Kitty and Ghostty share `my.terminal.font.size`. I set it to 11 everywhere.
 Changing it leaves the Plasma fonts alone. If I wanted a different size
@@ -138,7 +138,7 @@ nix build .#wait-for-repo
 ## Hardware and boot
 
 Both machines use [nixos-hardware](https://github.com/NixOS/nixos-hardware).
-The [laptop](devices/framework-13.nix) has an 80% charge limit, a
+The [laptop](devices/framework-13.nix) has a
 fingerprint reader and separate power profiles for AC and battery.
 I choose 170% scaling for its internal display and 200% for the desktop
 in `my.display.scale` in [environment.nix](environment.nix). The device
@@ -146,21 +146,22 @@ files identify the displays by connector or resolution. The display script runs 
 Wayland login and leaves the layout alone if it can't identify a single
 matching screen.
 
-I set `my.when.laptop.power.chargeLimit` to
-`{ value = 80; allowOmission = true; }`. On a laptop without charge
-control I get a warning and keep my other power settings. A plain
-`80` requires support. Setting the limit to `null` leaves charging
-alone without a warning.
+I leave `my.when.laptop.power.chargeLimit` unset. The laptop stopped
+charging at 80% and didn't resume. With the option unset, NixOS sends
+no charge-limit command, including any reset of an earlier limit.
 
-I can try removing support from the laptop without changing any files.
-The request stays at 80, the effective limit becomes `null` and the
-warnings explain why.
+I can test an optional 80% limit on a laptop without charge control.
+The effective limit becomes `null` and the warnings explain why.
+A plain `80` would require support.
 
 ```sh
 nix eval --offline --json .#nixosConfigurations.fw13 --apply '
   system: let
     trial = system.extendModules {
-      modules = [ ({ lib, ... }: { my.device.capabilities.chargeControl = lib.mkForce false; }) ];
+      modules = [ ({ lib, ... }: {
+        my.device.capabilities.chargeControl = lib.mkForce false;
+        my.when.laptop.power.chargeLimit = { value = 80; allowOmission = true; };
+      }) ];
     };
     c = trial.config;
   in {
@@ -214,21 +215,51 @@ nh os boot . -H fw13-experiments
 ```
 
 After rebooting I choose an entry from the new generation in systemd-boot.
-The default, GNOME, Ghostty and LTS entries share a home directory.
-[Playground](tests/playground/README.md) is a VM-tested prototype. It needs
-a prepared private home. Without one the boot stops in the initrd.
+All six entries share a home directory. Settings written by one desktop
+can still be there when I switch back.
 
 | Entry | Desktop | Terminal | Kernel |
 | --- | --- | --- | --- |
 | Default | Plasma | Kitty | Latest stable |
 | `(gnome)` | GNOME | Kitty | Latest stable |
+| `(cosmic)` | COSMIC | Kitty | Latest stable |
+| `(hyprland)` | Hyprland | Kitty | Latest stable |
 | `(ghostty)` | Plasma | Ghostty | Latest stable |
-| `(playground)` | Plasma with a private home | Kitty | Latest stable |
 | `(lts)` | Plasma | Kitty | LTS |
 
 To go back to Plasma I reboot and choose the default entry. From there,
 `nh os boot . -H fw13` leaves the experiments out of the next
 generation. Earlier generations keep their own entries.
+
+The terminal column shows my configured terminal. COSMIC also ships its
+own terminal. I'm starting with [COSMIC's defaults](modules/cosmic.nix)
+and its own greeter.
+
+### Hyprland
+
+I use Super + Return for a terminal and Super + Space for the app launcher.
+The [Hyprland module](modules/hyprland.nix) sets up SDDM, Waybar, Fuzzel,
+Mako notifications and Hyprlock. The bar and [wallpaper](modules/night-ridge.svg)
+use the colors from Kitty. The idle timeout for locking is ten minutes.
+
+| Shortcut | Action |
+| --- | --- |
+| Super + B / E | Open the preferred browser / Dolphin |
+| Super + H / J / K / L | Focus left / down / up / right |
+| Super + Shift + H / J / K / L | Move the window in that direction |
+| Super + 1–9 / 0 | Switch to workspace 1–9 / 10 |
+| Super + Shift + number | Move the window to that workspace |
+| Super + Shift + S / Super + S | Send a window to the scratchpad / toggle it |
+| Super + F / V / Q | Toggle fullscreen / toggle floating / close |
+| Super + left / right drag | Move / resize |
+| Print | Copy a selected region to the clipboard |
+| Super + Escape / Super + Shift + Escape | Lock / end the session |
+
+The [Lua configuration](modules/hyprland.lua) has the window and media
+bindings. On the laptop I use a three-finger horizontal swipe for workspaces.
+The internal display uses the requested scale with Hyprland's scale checks
+disabled. External displays use automatic scaling. Check sharpness and
+pointer alignment on the laptop before relying on fractional scaling.
 
 ### GNOME in the rehearsal guest
 
@@ -253,7 +284,7 @@ application handles HTML, HTTP and HTTPS. It also switches browsers
 and checks that an unrelated URL handler survives.
 
 On the laptop, GNOME gets the touchpad settings and the idle suspend
-choice on AC. The Framework charge limit applies under either desktop.
+choice on AC. Both desktops leave charging alone.
 The separate AC and battery performance profiles and automatic display
 scaling still use Plasma-specific settings. Kitty is installed in GNOME
 without assigning a launch shortcut.

@@ -11,7 +11,7 @@ pkgs.testers.runNixOSTest {
   testScript = ''
     machine.wait_for_unit("multi-user.target")
     machine.succeed("truncate -s 512M /tmp/test.img && mkfs.btrfs /tmp/test.img")
-    machine.succeed("mkdir /mnt/test && mount -o loop /tmp/test.img /mnt/test")
+    machine.succeed("mkdir -p /mnt/test && mount -o loop /tmp/test.img /mnt/test")
     machine.succeed("cd /mnt/test && btrfs subvolume create home && mkdir home/owner && chown owner home/owner")
     machine.succeed("runuser -u owner -- env HOME=/mnt/test/home/owner bash ${../modules/home-subvolumes.sh}")
     machine.succeed("cd /mnt/test/home/owner && mkdir .config && touch .config/keep")

@@ -3,6 +3,8 @@
     ./graphical.nix
     ./plasma.nix
     ./gnome.nix
+    ./cosmic.nix
+    ./hyprland.nix
     ./display.nix
     ./laptop.nix
     ./kitty.nix

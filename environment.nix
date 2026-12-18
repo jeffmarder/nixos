@@ -28,10 +28,6 @@ in
         ac = "balanced";
         battery = "power-saver";
         suspendOnAC = false;
-        chargeLimit = {
-          value = 80;
-          allowOmission = true;
-        };
       };
     };
 

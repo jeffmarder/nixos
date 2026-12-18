@@ -40,28 +40,41 @@ let
   };
   trialHome = personal trial;
   ghostty = trial.config.specialisation.ghostty.configuration;
-  playground = trial.config.specialisation.playground.configuration;
   gnomeBoot = trial.config.specialisation.gnome.configuration;
   ghosttyHome = ghostty.home-manager.users.${ghostty.my.identity.username};
 in
 {
-  playground =
+  desktop-entries =
     let
-      files = playground.home-manager.users.${playground.my.identity.username}.programs.plasma.configFile;
-      group = "Libinput/${playground.my.device.touchpadId}";
+      entries = trial.config.specialisation;
+      cosmic = entries.cosmic.configuration;
+      hypr = entries.hyprland.configuration;
+      home = c: c.home-manager.users.${c.my.identity.username};
+      lua = (home hypr).xdg.configFile."hypr/hyprland.lua";
+      shared = c:
+        c.fileSystems."/home".options == trial.config.fileSystems."/home".options
+        && c.my.graphical.browser == trial.config.my.graphical.browser
+        && c.my.graphical.terminal == trial.config.my.graphical.terminal
+        && c.my.effective.chargeLimit == trial.config.my.effective.chargeLimit
+        && !c.services.desktopManager.plasma6.enable
+        && !(home c).programs.plasma.enable
+        && !((home c).systemd.user.services ? display-scale);
     in
-    assert builtins.all (system: !(system.config.specialisation ? playground)) devices;
-    assert playground.fileSystems."/home".neededForBoot;
-    assert builtins.elem "subvol=/@home/.playground" playground.fileSystems."/home".options;
-    assert !(playground.fileSystems ? "/home/.snapshots") && !playground.my.system.snapshots.enable;
-    assert playground.my.effective.chargeLimit == trial.config.my.effective.chargeLimit;
-    assert files.kdeglobals.KDE.AnimationDurationFactor.persistent;
-    assert files.kcminputrc."${group}".NaturalScroll.persistent;
-    assert files.kcminputrc."${group}".TapToClick.value;
-    assert files.kdeglobals.General.TerminalApplication.value == trial.config.my.graphical.terminal;
-    vm.pkgs.runCommand "playground-check" { nativeBuildInputs = [ vm.pkgs.python3 ]; } ''
-      export PYTHONPATH=${../experiments}
-      python3 ${./playground/test.py}
+    assert builtins.all shared [ gnomeBoot cosmic hypr ];
+    assert cosmic.services.desktopManager.cosmic.enable && cosmic.services.displayManager.cosmic-greeter.enable;
+    assert !cosmic.services.displayManager.sddm.enable && !cosmic.services.displayManager.gdm.enable;
+    assert hypr.programs.hyprland.enable && hypr.services.displayManager.sddm.enable;
+    assert !hypr.services.displayManager.gdm.enable && !hypr.services.displayManager.cosmic-greeter.enable;
+    assert hypr.services.displayManager.defaultSession == "hyprland";
+    assert (home hypr).programs.waybar.enable && (home hypr).services.hyprpolkitagent.enable;
+    assert lib.hasInfix ''local browser = "${hypr.my.graphical.browser}"'' lua.text;
+    assert lib.hasInfix ''local terminal = "${hypr.my.graphical.terminal}"'' lua.text;
+    assert lib.hasInfix "natural_scroll = false" lua.text && lib.hasInfix "tap_to_click = true" lua.text;
+    assert builtins.all (c: !(home c).programs.waybar.enable) [ trial.config gnomeBoot cosmic ];
+    fw13.pkgs.runCommand "desktop-entries-check" { } ''
+      export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR"
+      cp ${lua.source} hyprland.lua
+      ${hypr.programs.hyprland.package}/bin/Hyprland --verify-config -c "$PWD/hyprland.lua"
       touch "$out"
     '';
 
@@ -71,12 +84,11 @@ in
       touchpad = system: (plasma system).kcminputrc."Libinput/${system.config.my.device.touchpadId}";
       power = system: (plasma system).powerdevilrc;
       charge = system: system.config.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
-      unsupported = fw13WithoutChargeControl;
-      exact = unsupported.extendModules {
+      request = { my.when.laptop.power.chargeLimit = { value = 80; allowOmission = true; }; };
+      limited = fw13.extendModules { modules = [ request ]; };
+      unsupported = fw13WithoutChargeControl.extendModules { modules = [ request ]; };
+      exact = fw13WithoutChargeControl.extendModules {
         modules = [ { my.when.laptop.power.chargeLimit = lib.mkForce 80; } ];
-      };
-      noLimit = unsupported.extendModules {
-        modules = [ { my.when.laptop.power.chargeLimit = lib.mkForce null; } ];
       };
       rule = fw13.extendModules {
         modules = [ ({ config, ... }: {
@@ -98,17 +110,20 @@ in
     assert (power fw13)."Battery/Performance".PowerProfile.value == "power-saver";
     assert (power trial)."Battery/Performance".PowerProfile.value == "balanced";
     assert (power trial)."AC/SuspendAndShutdown".AutoSuspendAction.value == 1;
-    assert lib.hasSuffix "--charge-limit 80" (charge fw13);
+    assert fw13.config.my.when.laptop.power.chargeLimit == null;
+    assert fw13.config.my.effective.chargeLimit == null;
+    assert !(fw13.config.systemd.services ? framework-charge-limit);
+    assert lib.hasSuffix "--charge-limit 80" (charge limited);
     assert lib.hasSuffix "--charge-limit 90" (charge trial);
     assert lib.hasSuffix "--charge-limit 85" (charge rule);
     assert unsupported.config.my.effective.chargeLimit == null;
     assert unsupported.config.my.when.laptop.power.chargeLimit.value == 80;
     assert !(unsupported.config.systemd.services ? framework-charge-limit);
-    assert chargeWarning unsupported && !(chargeWarning fw13);
+    assert chargeWarning unsupported && !(chargeWarning limited);
     assert unsupported.config.system.build.toplevel.type == "derivation";
     assert power unsupported == power fw13 && touchpad unsupported == touchpad fw13;
     assert unsupported.config.services.power-profiles-daemon.enable && unsupported.config.services.upower.enable;
-    assert !(noLimit.config.systemd.services ? framework-charge-limit) && !(chargeWarning noLimit);
+    assert !(chargeWarning fw13) && !(chargeWarning fw13WithoutChargeControl);
     assert builtins.any (a: !a.assertion && lib.hasInfix "charge control" a.message) exact.config.assertions;
     assert !(builtins.tryEval exact.config.system.build.toplevel.type).success;
     assert builtins.all (system:
@@ -270,6 +285,68 @@ in
         && !konsole.ShowPopups.value && !konsole.ShowBadges.value && !konsole.ShowInHistory.value
     ) devices;
     fw13.pkgs.runCommand "plasma-check" { } "touch $out";
+
+  plasma-environments =
+    let
+      group = "Libinput/${fw13.config.my.device.touchpadId}";
+      observe = system:
+        let
+          home = personal system;
+          files = home.programs.plasma.configFile;
+          desktops = files.kwinrc.Desktops;
+          dolphin = files.dolphinrc.General;
+        in {
+          number = desktops.Number.value;
+          rows = desktops.Rows.value;
+          tabs = dolphin.RememberOpenedTabs.value;
+          dynamic = dolphin.DynamicView.value;
+          display = displayCommand home;
+          scrolling = files.kcminputrc."${group}".NaturalScroll.value or null;
+          battery = files.powerdevilrc."Battery/Performance".PowerProfile.value or null;
+        };
+      grid = number: { config, ... }: {
+        home-manager.users.${config.my.identity.username}.programs.plasma = {
+          kwin.virtualDesktops = {
+            number = lib.mkForce number;
+            rows = lib.mkForce 3;
+          };
+          # Independently chosen, even though it matches the initial shared value.
+          configFile.dolphinrc.General.DynamicView = lib.mkForce true;
+        };
+      };
+      check = device:
+        let
+          original = observe device;
+          laptop = device.config.my.device.type == "laptop";
+          inherit (device.config.my.when.laptop) power touchpad;
+          experiment = base: number: observe (base.extendModules { modules = [ (grid number) ]; });
+          changed = device.extendModules {
+            modules = [ ({ config, ... }: {
+              my.when.laptop.touchpad.naturalScroll = lib.mkForce (!touchpad.naturalScroll);
+              home-manager.users.${config.my.identity.username}.programs.plasma.configFile.dolphinrc.General = {
+                RememberOpenedTabs = lib.mkForce (!original.tabs);
+                # Simulate editing the shared setting while leaving local mkForce choices in effect.
+                DynamicView = lib.mkOverride 90 (!original.dynamic);
+              };
+            }) ];
+          };
+          expected = original // {
+            tabs = !original.tabs;
+            dynamic = !original.dynamic;
+            scrolling = if laptop then !touchpad.naturalScroll else null;
+          };
+        in
+        assert original.number == 4 && original.rows == 1;
+        assert original.scrolling == (if laptop then touchpad.naturalScroll else null);
+        assert original.battery == (if laptop then power.battery else null);
+        assert experiment device 9 == original // { number = 9; rows = 3; };
+        assert experiment device 12 == original // { number = 12; rows = 3; };
+        assert observe changed == expected;
+        assert experiment changed 9 == expected // { number = 9; rows = 3; dynamic = original.dynamic; };
+        true;
+    in
+    assert builtins.all check [ fw13 fwdesktop ];
+    fw13.pkgs.runCommand "plasma-environments-check" { } "touch $out";
 
   ssh =
     let
