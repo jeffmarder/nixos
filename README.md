@@ -1,8 +1,8 @@
 # My NixOS configuration
 
-I build the same [shared configuration](configuration.nix) for a Framework 13,
-a Framework Desktop and a QEMU installation guest. The [flake](flake.nix)
-pairs it with a [device module](devices/) for each build.
+I use one [configuration](configuration.nix) on a Framework 13, a Framework
+Desktop and a QEMU guest. For each build, the [flake](flake.nix) combines
+it with a [device](devices/) and an [environment](environments/).
 
 I keep three things separate.
 
@@ -16,24 +16,31 @@ I keep three things separate.
 
 If I replace the laptop, I still want tap-to-click off. If I switch
 desktops, it's still the same touchpad. If I change my mind, I edit
-one line and the change follows me across both desktops.
+one line and the change follows me across all four desktops.
 
-All three use Plasma, Kitty, Zsh and Helix by default.
+All three devices use Plasma, Kitty, Zsh and Helix by default.
 
 [Rebuild](#rebuild) · [Storage and snapshots](#storage-and-snapshots) ·
 [Install in a VM](#install-in-a-vm) · [Checks](#checks)
 
 ## Rebuild
 
-I run one of these from the root of the checkout.
-[Home Manager](https://github.com/nix-community/home-manager) runs as
-part of the NixOS switch.
+From the root of the checkout, I use `nh os switch . -H fw13` to rebuild
+the laptop. [Home Manager](https://github.com/nix-community/home-manager)
+runs as part of the NixOS switch.
 
-| Machine | Command |
-| --- | --- |
-| [Framework 13](devices/framework-13.nix) | `nh os switch . -H fw13` |
-| [Framework Desktop](devices/framework-desktop.nix) | `nh os switch . -H fwdesktop` |
-| [QEMU guest](devices/qemu.nix) | `nh os switch . -H vm` |
+The name after `-H` selects a flake output. Each device keeps its hostname
+when I change desktops.
+
+| Device | Plasma with Kitty | Other builds |
+| --- | --- | --- |
+| [Framework 13](devices/framework-13.nix) | `fw13` or `fw13-plasma` | `fw13-gnome`, `fw13-cosmic`, `fw13-hyprland`, `fw13-ghostty` |
+| [Framework Desktop](devices/framework-desktop.nix) | `fwdesktop` or `fwdesktop-plasma` | — |
+| [QEMU guest](devices/qemu.nix) | `vm` or `vm-plasma` | `vm-gnome` |
+
+For example, `nh os boot . -H fw13-gnome` makes GNOME the default on the
+next laptop boot. To choose among desktops at boot, I use
+[`fw13-boot-menu`](#trying-another-environment-at-boot).
 
 If `nh` isn't installed yet, the flake provides it. On the laptop I'd run
 `nix run .#nh -- os switch . -H fw13`.
@@ -92,9 +99,6 @@ The [flake](flake.nix) combines three modules for each build.
 - An [environment](environments/) imports a desktop and a terminal.
   The [boot menu](environments/boot-menu.nix) reuses those same files.
 
-For example, `fw13-plasma` and `fw13-gnome` share a device and hostname.
-The short names `fw13`, `fwdesktop` and `vm` select their Plasma builds.
-
 I set `my.touchpad` once. When a device declares `my.device.touchpadId`,
 Plasma, GNOME, COSMIC and Hyprland each apply those preferences in their
 own format. Hyprland also enables workspace swipes. A desktop with a
@@ -129,6 +133,10 @@ nix eval --offline .#nixosConfigurations.fw13.config.my.terminal.font.size
 | Networking, VPNs or SSH access | [network.nix](modules/network.nix) |
 | Kernel, boot or disk layout | [boot.nix](modules/boot.nix), [storage.nix](modules/storage.nix) |
 
+The [graphical module](modules/graphical.nix) checks for the Flathub remote
+at boot. If it's missing, the service tries to add it and retries after a
+minute on failure. I install and remove individual Flatpaks by hand.
+
 I use two of my own applications here. [Dotwork](modules/media.nix) is
 a QR code designer. Home Manager installs it alongside GIMP and Inkscape.
 [Rewind](modules/snapshots.nix) lets me browse and restore files from
@@ -150,9 +158,9 @@ The [laptop](devices/framework-13.nix) has a
 fingerprint reader and separate power profiles for AC and battery.
 I choose 170% scaling for its internal display and 200% for the desktop
 in `my.display.scale` in [configuration.nix](configuration.nix). The device
-files identify the displays by connector or resolution. The display script runs at
-Wayland login and leaves the layout alone if it can't identify a single
-matching screen.
+files identify the displays by connector or resolution. At Plasma login,
+the [display script](modules/display.sh) applies the scale only if exactly
+one active screen matches. [Hyprland](#hyprland) uses its own monitor rule.
 
 I leave `my.power.chargeLimit` unset. The laptop stopped
 charging at 80% and didn't resume. With the option unset, NixOS sends
@@ -202,7 +210,7 @@ nix eval --offline --json .#nixosConfigurations --apply '
 Requesting inference without declared support fails the NixOS system
 evaluation. Reading individual options alone doesn't run that assertion.
 
-All three targets have two boot choices for each generation.
+Each standalone build has two kernel choices per generation.
 
 | systemd-boot entry | Kernel | Scheduler | Disk unlock |
 | --- | --- | --- | --- |
@@ -236,7 +244,7 @@ can still be there when I switch back.
 | `(lts)` | Plasma | Kitty | LTS |
 
 To go back to Plasma I reboot and choose the default entry. From there,
-`nh os boot . -H fw13` leaves the extra desktop and terminal entries out of the next
+`nh os boot . -H fw13` restores the usual two entries for the next
 generation. Earlier generations keep their own entries.
 
 The terminal column shows my configured terminal. COSMIC also ships its
@@ -269,9 +277,9 @@ The internal display uses the requested scale with Hyprland's scale checks
 disabled. External displays use automatic scaling. Check sharpness and
 pointer alignment on the laptop before relying on fractional scaling.
 
-### GNOME in the rehearsal guest
+### GNOME on the laptop and in the rehearsal guest
 
-`vm-gnome` pairs the rehearsal guest with [GNOME](environments/gnome.nix).
+`fw13-gnome` and `vm-gnome` use the same [GNOME environment](environments/gnome.nix).
 The usual `vm` target still uses Plasma. I can build both systems without
 switching the machine I'm on.
 
@@ -284,18 +292,18 @@ The [GNOME module](modules/gnome.nix) uses GDM and dynamic workspaces.
 It installs and enables Clipboard Indicator, AppIndicator support for
 tray icons and Blur my Shell. Only clipboard favorites persist across
 sessions. I set [GNOME Shell's animation duration factor](https://github.com/GNOME/gnome-shell/blob/51.1/js/ui/environment.js#L395-L400)
-to 0.85. I've left the dash and panel alone for this trial.
+to 0.85. GNOME sets the cursor and icon themes to Adwaita because Plasma
+can leave Breeze selected in the shared dconf settings.
 
-Both desktops use `my.graphical.browser`. The browser check runs the
+All four desktops use `my.graphical.browser`. The browser check runs the
 Home Manager activation code in a temporary home and asks GIO which
 application handles HTML, HTTP and HTTPS. It also switches browsers
 and checks that an unrelated URL handler survives.
 
-On the laptop, GNOME gets the touchpad settings and the idle suspend
-choice on AC. Both desktops leave charging alone.
-The separate AC and battery performance profiles and automatic display
-scaling still use Plasma-specific settings. Kitty is installed in GNOME
-without assigning a launch shortcut.
+GNOME applies the touchpad settings when the device declares a touchpad
+and the AC idle suspend preference when it declares a battery. Plasma
+also selects separate AC and battery performance profiles. GNOME installs
+Kitty without assigning a launch shortcut.
 
 ### Trying Ghostty
 
@@ -308,15 +316,14 @@ pairs Plasma with Ghostty. I can also add it as a
 | `nh os switch . -H fw13-ghostty` | Switch to Ghostty |
 | `nh os switch . -H fw13` | Return to Plasma and Kitty with the usual LTS fallback |
 
-The [graphical module](modules/graphical.nix) adds Flathub. I install and
-remove individual Flatpaks by hand.
-
 ## Storage and snapshots
 
 **Formatting a disk with [Disko](https://github.com/nix-community/disko)
 destroys its contents.** Check the target and your backups before a fresh
 install. The laptop configuration already points at `/dev/nvme0n1`.
-The desktop still has a placeholder. The VM uses `/dev/vda`.
+The VM uses `/dev/vda`. Before installing on the desktop, set
+`disko.devices.disk.main.device` in [its device module](devices/framework-desktop.nix)
+to the verified disk path. The shared default is a placeholder.
 
 [storage.nix](modules/storage.nix) creates a 2 GiB EFI partition and
 uses the rest of the disk for Btrfs inside LUKS. Swap uses zram.
@@ -549,6 +556,8 @@ identifiers and build links out of Git.
 
 ```sh
 nix flake check --no-build
+nix build --no-link .#checks.x86_64-linux.desktop-entries
+nix build --no-link .#checks.x86_64-linux.preferences
 nix build --no-link .#checks.x86_64-linux.workflows
 nix build --no-link .#checks.x86_64-linux.local-inference
 nix build --no-link .#checks.x86_64-linux.laptop
@@ -565,7 +574,8 @@ nix build --no-link .#nixosConfigurations.fw13.config.system.build.toplevel
 nix build --no-link .#nixosConfigurations.fwdesktop.config.system.build.toplevel
 ```
 
-The [checks](tests/default.nix) cover font propagation, SSH firewall rules,
-boot options, browser defaults, packages, services and storage. Run the
-disposable Btrfs VM test separately with
+The [checks](tests/default.nix) also cover a desktop with a touchpad and
+a battery-powered device without a touchpad or backlight control.
+Run the full suite with `nix flake check`, or run just the disposable
+Btrfs VM test with
 `nix build --no-link .#checks.x86_64-linux.home-snapshot`.
