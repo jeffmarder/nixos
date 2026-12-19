@@ -15,7 +15,7 @@
   # Only the disposable preview uses a RAM disk and automatic login.
   virtualisation.vmVariant = {
     disabledModules = [ ../modules/snapshots.nix ];
-    systemd.services.flathub.enable = false;
+    systemd.services.flatpak-managed-install.enable = false;
     virtualisation = {
       memorySize = 4096;
       cores = 4;

@@ -48,7 +48,15 @@ in
     nixpkgs.hostPlatform = "x86_64-linux";
     nixpkgs.config.allowUnfree = true;
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
-    programs.nh.enable = true;
+    programs.nh = {
+      enable = true;
+      clean = {
+        enable = true;
+        extraArgs = "--keep 10 --keep-since 7d";
+      };
+    };
+    # Prebuilt binaries from uv, npm and downloads expect a loader at the usual path.
+    programs.nix-ld.enable = true;
     system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
     system.stateVersion = "26.11";
 

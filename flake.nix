@@ -25,6 +25,7 @@
       url = "github:jeffmarder/rewind";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=v0.8.0";
     dotwork = {
       url = "github:jeffmarder/dotwork";
       inputs.nixpkgs.follows = "nixpkgs";

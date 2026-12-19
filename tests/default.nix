@@ -605,9 +605,16 @@ in
 
   preferences =
     assert builtins.all (system:
-      let flathub = system.config.systemd.services.flathub;
-      in !(builtins.elem "network-online.target" flathub.after)
-        && flathub.serviceConfig.Restart == "on-failure"
+      let
+        inherit (system.config.services) flatpak;
+        install = system.config.systemd.services.flatpak-managed-install;
+      in builtins.any (remote: remote.name == "flathub") flatpak.remotes
+        && !flatpak.uninstallUnmanaged
+        && !(builtins.elem "network-online.target" install.after)
+        && install.serviceConfig.Restart == "on-failure"
+        && system.config.programs.nix-ld.enable
+        && system.config.systemd.timers.nh-clean.timerConfig.OnCalendar == [ "weekly" ]
+        && lib.hasInfix "clean all --keep 10 " system.config.systemd.services.nh-clean.script
     ) devices;
     assert builtins.all (system:
       let

@@ -18,7 +18,7 @@ let
           in {
             boot.initrd.secrets."/tmp/secret.key" = pkgs.writeText "disko-test-key" "secretsecret";
             systemd.defaultUnit = lib.mkForce "multi-user.target";
-            systemd.services.flathub.enable = false;
+            systemd.services.flatpak-managed-install.enable = false;
 
             # Disko shares the store over 9p. Home Manager needs a writable
             # store and its generation registered in the installed guest.

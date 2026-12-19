@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 
 let
   launchInfo = lib.mkOption {
@@ -7,6 +7,8 @@ let
   };
 in
 {
+  imports = [ inputs.nix-flatpak.nixosModules.nix-flatpak ];
+
   options.my = {
     graphical.browser = lib.mkOption { type = lib.types.enum [ "vivaldi" "firefox" ]; };
     graphical.browserDesktopFile = launchInfo;
@@ -34,24 +36,11 @@ in
     ];
     fonts.packages = with pkgs; [ noto-fonts noto-fonts-color-emoji jetbrains-mono hack-font ];
 
-    services.flatpak.enable = true;
-    systemd.services.flathub = {
-      description = "Add Flathub to the system Flatpak installation";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "network.target" ];
-      path = [ config.services.flatpak.package pkgs.gnugrep ];
-      serviceConfig = {
-        Type = "oneshot";
-        Restart = "on-failure";
-        RestartSec = "1min";
-      };
-      script = ''
-        # Flatpak fetches the remote file even with --if-not-exists. Keep repeat boots offline.
-        remotes=$(flatpak remotes --system --show-disabled --columns=name)
-        if ! grep -Fxq flathub <<< "$remotes"; then
-          flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-        fi
-      '';
+    # nix-flatpak adds Flathub by default and installs the Flatpaks listed here.
+    # Flatpaks installed by hand are left alone.
+    services.flatpak = {
+      enable = true;
+      packages = [ ];
     };
 
     security.rtkit.enable = true;
