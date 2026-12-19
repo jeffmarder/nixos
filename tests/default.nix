@@ -14,12 +14,10 @@ let
   ];
   hasLine = file: line: builtins.elem line (lib.splitString "\n" file.text);
   hasPackage = home: name: builtins.any (pkg: (pkg.pname or "") == name) home.home.packages;
+  installs = system: name: builtins.any (pkg: (pkg.pname or "") == name) system.config.environment.systemPackages;
   personal = system: system.config.home-manager.users.${system.config.my.identity.username};
   displayCommand = home: builtins.head home.systemd.user.services.display-scale.Service.ExecStart;
   fw13Home = personal fw13;
-  fw13WithoutChargeControl = fw13.extendModules {
-    modules = [ { my.device.capabilities.chargeControl = lib.mkForce false; } ];
-  };
   fwdesktopHome = personal fwdesktop;
   withoutDevelopment = fwdesktop.extendModules {
     modules = [ { disabledModules = [ ../modules/development.nix ]; } ];
@@ -38,7 +36,6 @@ let
         my.touchpad.naturalScroll = lib.mkForce false;
         my.power.suspendOnAC = lib.mkForce true;
         my.power.battery = lib.mkForce "balanced";
-        my.power.chargeLimit = lib.mkForce 90;
       })
     ];
   };
@@ -54,19 +51,21 @@ in
         let
           withPad = id != null;
           inherit (system.config.my.device.capabilities) battery backlight;
-          configured = environment: personal (system.extendModules {
+          configuredSystem = environment: system.extendModules {
             modules = [
               { my.device.touchpadId = lib.mkForce id; }
               { disabledModules = [ ../environments/plasma.nix ]; }
               environment
             ];
-          });
+          };
+          configured = environment: personal (configuredSystem environment);
           plasma = personal (system.extendModules {
             modules = [ { my.device.touchpadId = lib.mkForce id; } ];
           });
           files = plasma.programs.plasma.configFile;
           gnome = (configured ../environments/gnome.nix).dconf.settings;
-          hypr = configured ../environments/hyprland.nix;
+          hyprSystem = configuredSystem ../environments/hyprland.nix;
+          hypr = personal hyprSystem;
           lua = hypr.xdg.configFile."hypr/hyprland.lua".text;
           cosmic = (configured ../environments/cosmic.nix).xdg.configFile;
           path = "cosmic/com.system76.CosmicComp/v1/input_touchpad";
@@ -80,7 +79,7 @@ in
         assert (cosmic ? ${path}) == withPad;
         assert !withPad || lib.hasInfix "natural_scroll: Some(true)" cosmic.${path}.text;
         assert (gnome ? "org/gnome/settings-daemon/plugins/power") == battery;
-        assert hasPackage hypr "brightnessctl" == backlight;
+        assert installs hyprSystem "brightnessctl" == backlight;
         assert lib.hasInfix "XF86MonBrightnessUp" lua == backlight;
         assert builtins.elem "battery" hypr.programs.waybar.settings.mainBar.modules-right == battery;
         true;
@@ -115,7 +114,6 @@ in
         c.fileSystems."/home".options == trial.config.fileSystems."/home".options
         && c.my.graphical.browser == trial.config.my.graphical.browser
         && c.my.terminal.command == trial.config.my.terminal.command
-        && c.my.effective.chargeLimit == trial.config.my.effective.chargeLimit
         && !c.services.desktopManager.plasma6.enable
         && !((home c).programs.plasma.enable or false)
         && !((home c).systemd.user.services ? display-scale);
@@ -125,6 +123,12 @@ in
     assert matches "hyprland" systems.fw13-hyprland hypr;
     assert matches "plasma-ghostty" systems.fw13-ghostty ghostty;
     assert builtins.all shared [ gnomeBoot cosmic hypr ];
+    assert builtins.all (name:
+      let c = systems.fwdesktop-boot-menu.config.specialisation.${name}.configuration;
+      in c.networking.hostName == fwdesktop.config.networking.hostName
+        && c.system.build.toplevel.type == "derivation"
+        && c.services.desktopManager.plasma6.enable == (name == "ghostty")
+    ) [ "ghostty" "gnome" "cosmic" "hyprland" ];
     assert lib.hasInfix "natural_scroll: Some(false)" (home cosmic).xdg.configFile."cosmic/com.system76.CosmicComp/v1/input_touchpad".text;
     assert cosmic.services.desktopManager.cosmic.enable && cosmic.services.displayManager.cosmic-greeter.enable;
     assert !cosmic.services.displayManager.sddm.enable && !cosmic.services.displayManager.gdm.enable;
@@ -149,21 +153,6 @@ in
       plasma = system: (personal system).programs.plasma.configFile;
       touchpad = system: (plasma system).kcminputrc."Libinput/${system.config.my.device.touchpadId}";
       power = system: (plasma system).powerdevilrc;
-      charge = system: system.config.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
-      request = { my.power.chargeLimit = { value = 80; allowOmission = true; }; };
-      limited = fw13.extendModules { modules = [ request ]; };
-      unsupported = fw13WithoutChargeControl.extendModules { modules = [ request ]; };
-      exact = fw13WithoutChargeControl.extendModules {
-        modules = [ { my.power.chargeLimit = lib.mkForce 80; } ];
-      };
-      rule = fw13.extendModules {
-        modules = [ ({ config, ... }: {
-          my.power.chargeLimit = lib.mkForce {
-            value = if config.my.device.capabilities.battery then 85 else 95;
-          };
-        }) ];
-      };
-      chargeWarning = system: builtins.any (lib.hasInfix "charge control") system.config.warnings;
     in
     assert fw13.config.my.device.capabilities.battery;
     assert !fwdesktop.config.my.device.capabilities.battery && !vm.config.my.device.capabilities.battery;
@@ -176,29 +165,12 @@ in
     assert (power fw13)."Battery/Performance".PowerProfile.value == "power-saver";
     assert (power trial)."Battery/Performance".PowerProfile.value == "balanced";
     assert (power trial)."AC/SuspendAndShutdown".AutoSuspendAction.value == 1;
-    assert fw13.config.my.power.chargeLimit == null;
-    assert fw13.config.my.effective.chargeLimit == null;
-    assert !(fw13.config.systemd.services ? framework-charge-limit);
-    assert lib.hasSuffix "--charge-limit 80" (charge limited);
-    assert lib.hasSuffix "--charge-limit 90" (charge trial);
-    assert lib.hasSuffix "--charge-limit 85" (charge rule);
-    assert unsupported.config.my.effective.chargeLimit == null;
-    assert unsupported.config.my.power.chargeLimit.value == 80;
-    assert !(unsupported.config.systemd.services ? framework-charge-limit);
-    assert chargeWarning unsupported && !(chargeWarning limited);
-    assert unsupported.config.system.build.toplevel.type == "derivation";
-    assert power unsupported == power fw13 && touchpad unsupported == touchpad fw13;
-    assert unsupported.config.services.power-profiles-daemon.enable && unsupported.config.services.upower.enable;
-    assert !(chargeWarning fw13) && !(chargeWarning fw13WithoutChargeControl);
-    assert builtins.any (a: !a.assertion && lib.hasInfix "charge control" a.message) exact.config.assertions;
-    assert !(builtins.tryEval exact.config.system.build.toplevel.type).success;
+    assert fw13.config.services.power-profiles-daemon.enable && fw13.config.services.upower.enable;
     assert builtins.all (system:
-      !(chargeWarning system)
-      && ((power system)."AC/Performance".PowerProfile.value or null) == null
+      ((power system)."AC/Performance".PowerProfile.value or null) == null
       && ((power system)."Battery/Performance".PowerProfile.value or null) == null
       && ((power system)."AC/SuspendAndShutdown".AutoSuspendAction.value or null) == null
       && !((plasma system) ? kcminputrc."Libinput/${fw13.config.my.device.touchpadId}")
-      && !(system.config.systemd.services ? framework-charge-limit)
     ) [ fwdesktop vm ];
     fw13.pkgs.runCommand "laptop-check" { } "touch $out";
 
@@ -245,29 +217,20 @@ in
           && settings."org/gnome/mutter".dynamic-workspaces
           && settings."org/gnome/shell/extensions/clipboard-indicator".cache-only-favorites
           && !shell.disable-user-extensions
-          && builtins.all (ext: builtins.elem ext home.home.packages
+          && builtins.all (ext: builtins.elem ext c.environment.systemPackages
             && builtins.elem ext.extensionUuid enabled) extensions
           && (settings ? "org/gnome/desktop/peripherals/touchpad") == (touchpadId != null)
           && (settings ? "org/gnome/settings-daemon/plugins/power") == capabilities.battery
           && c.virtualisation.podman.enable && home.programs.vscodium.enable
           && c.programs.steam.enable == original.config.programs.steam.enable
           && c.virtualisation.libvirtd.enable == original.config.virtualisation.libvirtd.enable
-          && c.services.ollama.enable == c.my.localInference.enable
-          && hasPackage home "kitty" && hasPackage home "dotwork";
-      unsupported = systems.fw13-gnome.extendModules {
-        modules = [ { my.device.capabilities.chargeControl = lib.mkForce false; } ];
-      };
+          && c.services.ollama.enable == (c.my.localInference.enable && capabilities.vulkanInference)
+          && hasPackage home "kitty" && installs system "dotwork";
       laptopSettings = (personal (builtins.head gnomeDevices)).dconf.settings;
       trialSettings = gnomeBoot.home-manager.users.${gnomeBoot.my.identity.username}.dconf.settings;
       touchpad = laptopSettings."org/gnome/desktop/peripherals/touchpad";
     in
-    assert unsupported.config.my.effective.chargeLimit == null;
-    assert !(unsupported.config.systemd.services ? framework-charge-limit);
-    assert check fw13WithoutChargeControl unsupported;
     assert builtins.all lib.id (lib.zipListsWith check devices gnomeDevices);
-    assert gnomeBoot.my.effective.chargeLimit == trial.config.my.effective.chargeLimit;
-    assert lib.hasSuffix "--charge-limit ${toString gnomeBoot.my.effective.chargeLimit}"
-      gnomeBoot.systemd.services.framework-charge-limit.serviceConfig.ExecStart;
     assert touchpad.natural-scroll == fw13.config.my.touchpad.naturalScroll;
     assert !trialSettings."org/gnome/desktop/peripherals/touchpad".natural-scroll;
     assert !touchpad.tap-to-click && touchpad.click-method == "fingers";
@@ -477,7 +440,7 @@ in
         }) ];
       });
       kittySize = home: size: hasLine home.xdg.configFile."kitty/kitty.conf" "font_size ${toString size}";
-      ghosttySize = home: size: hasLine home.xdg.configFile."ghostty/config" "font-size = ${toString size}";
+      ghosttySize = home: size: lib.toList home.programs.ghostty.settings.font-size == [ size ] && home.xdg.configFile ? "ghostty/config";
     in
     assert largerFont.programs.plasma.fonts.general.pointSize == 14;
     assert kittySize trialHome fw13.config.my.terminal.font.size;
@@ -533,7 +496,7 @@ in
           groups = c.users.users.${c.my.identity.username}.extraGroups;
         in c.programs.steam.enable == gaming
           && c.programs.gamemode.enable == gaming
-          && hasPackage home "mangohud" == gaming
+          && installs system "mangohud" == gaming
           && c.virtualisation.libvirtd.enable == hosting
           && c.programs.virt-manager.enable == hosting
           && builtins.elem "libvirtd" groups == hosting;
@@ -548,11 +511,11 @@ in
         && home.programs.herdr.enable
         && home.programs.herdr.settings.terminal.default_shell == system.config.my.core.shell
         && home.home.file ? ".local/bin/wait-for-repo"
-        && hasPackage home "dotwork"
+        && installs system "dotwork"
     ) devices;
     assert builtins.all (system:
       let home = personal system;
-      in home.programs.zsh.enable && home.programs.git.enable && hasPackage home "ripgrep"
+      in home.programs.zsh.enable && home.programs.git.enable && installs system "ripgrep"
         && home.programs.helix.enable && home.programs.helix.settings == fw13Home.programs.helix.settings
         && home.home.sessionVariables.EDITOR == "hx" && home.home.sessionVariables.VISUAL == "hx"
     ) (devices ++ [ withoutDevelopment ]);
@@ -560,41 +523,34 @@ in
     assert !(personal withoutDevelopment).programs.vscodium.enable;
     assert !(personal withoutDevelopment).programs.herdr.enable;
     assert (personal withoutProductivity).programs.herdr.enable;
-    assert hasPackage (personal withoutProductivity) "dotwork";
-    assert !(hasPackage (personal withoutMedia) "dotwork");
+    assert installs withoutProductivity "dotwork";
+    assert !(installs withoutMedia "dotwork");
     assert builtins.all (system: system.config.services.ollama.enable && hasLlama system)
       [ fwdesktop withoutDevelopment withoutProductivity ];
     fw13.pkgs.runCommand "workflow-check" { } "touch $out";
 
   local-inference =
     let
-      optIn = system: system.extendModules {
-        modules = [ ({ config, ... }: {
-          my.localInference.enable = lib.mkForce (
-            builtins.elem config.my.device.id [ "fwdesktop" "fw13" ]
-          );
-        }) ];
+      optOut = system: system.extendModules {
+        modules = [ { my.localInference.enable = lib.mkForce false; } ];
       };
       unsupported = fwdesktop.extendModules {
         modules = [ { my.device.capabilities.vulkanInference = lib.mkForce false; } ];
       };
       enabled = system:
         let ollama = system.config.services.ollama;
-        in system.config.my.localInference.enable
-          && ollama.enable && ollama.package == system.pkgs.ollama-vulkan
-          && ollama.host == "127.0.0.1" && !ollama.openFirewall && hasLlama system;
-      disabled = system:
-        !system.config.my.localInference.enable
-        && !system.config.services.ollama.enable && !hasLlama system;
+        in ollama.enable && ollama.package == system.pkgs.ollama-vulkan
+          && ollama.host == "127.0.0.1" && !ollama.openFirewall && hasLlama system
+          && system.config.systemd.services.ollama.wantedBy == [ ];
+      disabled = system: !system.config.services.ollama.enable && !hasLlama system;
     in
+    assert builtins.all (system: system.config.my.localInference.enable) [ fw13 fwdesktop vm unsupported ];
     assert fw13.config.my.device.capabilities.vulkanInference;
     assert fwdesktop.config.my.device.capabilities.vulkanInference;
-    assert builtins.all disabled [ fw13 vm (optIn vm) ];
-    assert builtins.all enabled [ fwdesktop (optIn fwdesktop) (optIn fw13) ];
-    assert unsupported.config.my.localInference.enable;
-    assert builtins.any (a: !a.assertion && lib.hasInfix "my.device.capabilities.vulkanInference" a.message)
-      unsupported.config.assertions;
-    assert !(builtins.tryEval unsupported.config.system.build.toplevel.type).success;
+    assert !vm.config.my.device.capabilities.vulkanInference;
+    assert builtins.all enabled [ fw13 fwdesktop ];
+    assert builtins.all disabled [ vm unsupported (optOut fw13) (optOut fwdesktop) ];
+    assert unsupported.config.system.build.toplevel.type == "derivation";
     fw13.pkgs.runCommand "local-inference-check" { } "touch $out";
 
   vm =
@@ -619,7 +575,6 @@ in
     assert guest.services.qemuGuest.enable && guest.services.spice-vdagentd.enable;
     assert builtins.elem "virtio_blk" guest.boot.initrd.availableKernelModules;
     assert guest.disko.devices.disk.main.device == "/dev/vda";
-    assert !(guest.systemd.services ? framework-charge-limit);
     assert !(home.systemd.user.services ? display-scale);
     assert !guest.programs.steam.enable && !guest.virtualisation.libvirtd.enable;
     assert guest.virtualisation.podman.enable && home.programs.vscodium.enable;

@@ -1,30 +1,20 @@
 { config, lib, pkgs, ... }:
 
+let
+  inherit (config.my) device localInference;
+in
 {
-  options.my.localInference.enable = lib.mkEnableOption "local inference";
-  options.my.device.capabilities.vulkanInference = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    description = "Whether this device supports the Vulkan inference backend.";
-  };
+  options.my.localInference.enable = lib.mkEnableOption "local inference on devices that support it";
 
-  config = lib.mkIf config.my.localInference.enable {
-    assertions = [
-      {
-        assertion = config.my.device.capabilities.vulkanInference;
-        message = ''
-          Local inference was requested on ${config.my.device.id}, but my.device.capabilities.vulkanInference is false.
-          Remove this device from the local inference list in configuration.nix or verify Vulkan support and declare it in the device module.
-        '';
-      }
-    ];
-
+  config = lib.mkIf (localInference.enable && device.capabilities.vulkanInference) {
     services.ollama = {
       enable = true;
       package = pkgs.ollama-vulkan;
       host = "127.0.0.1";
       openFirewall = false;
     };
+    # I start Ollama by hand with `systemctl start ollama`.
+    systemd.services.ollama.wantedBy = lib.mkForce [ ];
     environment.systemPackages = [ pkgs.llama-cpp-vulkan ];
   };
 }

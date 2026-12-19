@@ -1,5 +1,5 @@
 {
-  description = "One environment, many devices";
+  description = "One configuration, many devices";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
@@ -54,6 +54,10 @@
         vm-gnome = guest ./environments/gnome.nix;
 
         fw13-boot-menu = fw13-plasma.extendModules {
+          modules = [ ./environments/boot-menu.nix ];
+        };
+
+        fwdesktop-boot-menu = fwdesktop-plasma.extendModules {
           modules = [ ./environments/boot-menu.nix ];
         };
 

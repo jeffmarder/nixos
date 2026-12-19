@@ -3,12 +3,13 @@
 {
   virtualisation.podman.enable = true;
 
+  environment.systemPackages = with pkgs; [
+    distrobox podman-compose skopeo gh lazygit just uv nodejs pnpm
+    clojure babashka beamPackages.elixir zed-editor
+    claude-code codex opencode ccusage
+  ];
+
   home-manager.users.${config.my.identity.username} = {
-    home.packages = with pkgs; [
-      distrobox podman-compose skopeo gh lazygit just uv nodejs pnpm
-      clojure babashka beamPackages.elixir zed-editor
-      claude-code codex opencode ccusage
-    ];
     programs = {
       direnv.enable = true;
       herdr = {

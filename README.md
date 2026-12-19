@@ -40,7 +40,7 @@ when I change desktops.
 
 For example, `nh os boot . -H fw13-gnome` makes GNOME the default on the
 next laptop boot. To choose among desktops at boot, I use
-[`fw13-boot-menu`](#trying-another-environment-at-boot).
+[`fw13-boot-menu` or `fwdesktop-boot-menu`](#trying-another-environment-at-boot).
 
 The generation description includes the environment tag, such as
 `gnome` or `plasma-ghostty`. To identify the configuration commit of
@@ -66,13 +66,13 @@ that the existing tools can't express clearly. If I can't say, I leave it out.
    font size. Plasma owns its workspace layout on every machine.
 2. What needs to change on another device? Usually nothing. When it
    does, I write the condition alongside the choice in the module.
-3. What am I willing to accept if the hardware or software can't do it? I can allow a
-   missing charge limit with a warning. I want an error if I request
-   local inference on a machine without the required backend.
+3. What am I willing to accept if the hardware or software can't do it? Touchpad
+   settings are skipped on a device without a touchpad, and local inference
+   is skipped on a device without Vulkan support.
 
 I use an import when I want a whole set of tools and settings.
 For example, [gaming.nix](modules/gaming.nix) enables Steam, GameMode
-and 32-bit graphics and adds MangoHud to my home profile. I can remove
+and 32-bit graphics and installs MangoHud. I can remove
 all four choices by deleting one import in [configuration.nix](configuration.nix).
 For a preference several programs share, like terminal font size, I use
 a typed option.
@@ -82,6 +82,11 @@ a typed option.
 Most of what I change is in [modules/](modules/). I keep the NixOS and
 Home Manager settings for a given program together. Adding a development tool is usually one line in
 [development.nix](modules/development.nix).
+
+I install packages system-wide. I use Home Manager only to configure a
+program through its own module, such as `programs.kitty`, and that module
+installs the program too. So a program is either an entry in
+`environment.systemPackages` or a `programs` block in Home Manager.
 
 I use the development, productivity and media modules on every machine.
 The flake passes `rehearsal` through `specialArgs` so it's available
@@ -102,7 +107,8 @@ The [flake](flake.nix) combines three modules for each build.
 - [configuration.nix](configuration.nix) sets up the account, Home Manager,
   shared programs and preferences.
 - A [device](devices/) declares its ID, hardware support and capabilities.
-  Its ID is the default hostname.
+  Its ID is the default hostname. [device.nix](modules/device.nix) lists
+  everything a device can declare.
 - An [environment](environments/) imports a desktop and a terminal.
   The [boot menu](environments/boot-menu.nix) reuses those same files.
 
@@ -112,9 +118,7 @@ own format. Hyprland also enables workspace swipes. A desktop with a
 touchpad gets the same settings.
 
 [Power management](modules/power.nix) uses `my.power` on devices that declare
-a battery. Charge control and backlight control are separate capabilities.
-The [Framework 13 module](devices/framework-13.nix) runs `framework-tool`
-only when I request a charge limit.
+a battery. Backlight control is a separate capability.
 
 Kitty and Ghostty share `my.terminal.font.size`. I set it to 11 everywhere.
 Changing it leaves the Plasma fonts alone. If I wanted a different size
@@ -145,7 +149,7 @@ at boot. If it's missing, the service tries to add it and retries after a
 minute on failure. I install and remove individual Flatpaks by hand.
 
 I use two of my own applications here. [Dotwork](modules/media.nix) is
-a QR code designer. Home Manager installs it alongside GIMP and Inkscape.
+a QR code designer, installed alongside GIMP and Inkscape.
 [Rewind](modules/snapshots.nix) lets me browse and restore files from
 home snapshots. Its NixOS module also sets up the system service it needs.
 
@@ -194,40 +198,14 @@ files identify the displays by connector or resolution. At Plasma login,
 the [display script](modules/display.sh) applies the scale only if exactly
 one active screen matches. [Hyprland](#hyprland) uses its own monitor rule.
 
-I leave `my.power.chargeLimit` unset. The laptop stopped
-charging at 80% and didn't resume. With the option unset, NixOS sends
-no charge-limit command, including any reset of an earlier limit.
+I set `my.localInference.enable` once in [configuration.nix](configuration.nix).
+[Ollama and llama.cpp](modules/local-inference.nix) run on every device
+that declares Vulkan inference support, which is both Frameworks and not
+the QEMU guest. Ollama listens on localhost and leaves the firewall alone.
+It never starts on its own. I start it with `sudo systemctl start ollama`
+and it stays up until I stop it or reboot.
 
-I can test an optional 80% limit on a laptop without charge control.
-The effective limit becomes `null` and the warnings explain why.
-A plain `80` would require support.
-
-```sh
-nix eval --offline --json .#nixosConfigurations.fw13 --apply '
-  system: let
-    trial = system.extendModules {
-      modules = [ ({ lib, ... }: {
-        my.device.capabilities.chargeControl = lib.mkForce false;
-        my.power.chargeLimit = { value = 80; allowOmission = true; };
-      }) ];
-    };
-    c = trial.config;
-  in {
-    request = c.my.power.chargeLimit;
-    supported = c.my.device.capabilities.chargeControl;
-    effective = c.my.effective.chargeLimit;
-    inherit (c) warnings;
-  }'
-```
-
-Both Frameworks declare Vulkan inference support. I run
-[Ollama and llama.cpp](modules/local-inference.nix) only on the desktop.
-Ollama listens on localhost and leaves the firewall alone. To opt the
-laptop in too, I'd change the list in `my.localInference.enable`
-in [configuration.nix](configuration.nix) to `[ "fwdesktop" "fw13" ]`.
-Every environment on a device uses the same device ID.
-
-I can see which devices I've opted in, which report support and where
+I can see what I requested, which devices report support and where
 Ollama is enabled with
 
 ```sh
@@ -238,9 +216,6 @@ nix eval --offline --json .#nixosConfigurations --apply '
     enabled = c.services.ollama.enable;
   })'
 ```
-
-Requesting inference without declared support fails the NixOS system
-evaluation. Reading individual options alone doesn't run that assertion.
 
 Each standalone build has two kernel choices per generation.
 
@@ -255,11 +230,11 @@ would jump. The default `bgrt` theme fixed that for me.
 
 ### Trying another environment at boot
 
-On the Framework 13 I can add [boot entries](environments/boot-menu.nix)
+On either Framework I can add [boot entries](environments/boot-menu.nix)
 to the next boot menu without switching the running session.
 
 ```sh
-nh os boot . -H fw13-boot-menu
+nh os boot . -H fw13-boot-menu       # or fwdesktop-boot-menu
 ```
 
 After rebooting I choose an entry from the new generation in systemd-boot.
@@ -276,7 +251,7 @@ can still be there when I switch back.
 | `(lts)` | Plasma | Kitty | LTS |
 
 To go back to Plasma I reboot and choose the default entry. From there,
-`nh os boot . -H fw13` restores the usual two entries for the next
+`nh os boot . -H fw13` (or `fwdesktop`) restores the usual two entries for the next
 generation. Earlier generations keep their own entries.
 
 The terminal column shows my configured terminal. COSMIC also ships its

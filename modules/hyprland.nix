@@ -17,10 +17,11 @@ in
     defaultSession = "hyprland";
   };
 
+  environment.systemPackages = with pkgs; [
+    kdePackages.dolphin grim slurp swaybg pavucontrol playerctl wireplumber
+  ] ++ lib.optional backlight pkgs.brightnessctl;
+
   home-manager.users.${identity.username} = {
-    home.packages = with pkgs; [
-      kdePackages.dolphin grim slurp swaybg pavucontrol playerctl wireplumber
-    ] ++ lib.optional backlight pkgs.brightnessctl;
 
     wayland.windowManager.hyprland = {
       enable = true;

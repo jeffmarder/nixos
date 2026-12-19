@@ -13,8 +13,9 @@ in
   services.displayManager.gdm.enable = true;
   environment.sessionVariables.GNOME_SHELL_SLOWDOWN_FACTOR = "0.85";
 
+  environment.systemPackages = extensions;
+
   home-manager.users.${identity.username} = {
-    home.packages = extensions;
     dconf.settings = {
       # Plasma's kde-gtk-config writes Breeze into these shared keys at login.
       "org/gnome/desktop/interface" = {

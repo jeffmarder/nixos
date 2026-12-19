@@ -8,6 +8,7 @@ in
     inputs.home-manager.nixosModules.home-manager
     ./modules/graphical.nix
 
+    ./modules/device.nix
     ./modules/display.nix
     ./modules/power.nix
 
@@ -33,19 +34,6 @@ in
       username = lib.mkOption { type = lib.types.nonEmptyStr; };
       name = lib.mkOption { type = lib.types.nonEmptyStr; };
       email = lib.mkOption { type = lib.types.nonEmptyStr; };
-    };
-
-    device = {
-      id = lib.mkOption {
-        type = lib.types.nonEmptyStr;
-        readOnly = true;
-        description = "Stable device identifier shared by all environments on this device.";
-      };
-      touchpadId = lib.mkOption {
-        type = lib.types.nullOr lib.types.nonEmptyStr;
-        default = null;
-      };
-      capabilities.backlight = lib.mkEnableOption "display backlight control";
     };
 
     touchpad = {
@@ -109,7 +97,7 @@ in
         fwdesktop = 2.0;
       }.${device.id} or null;
 
-      localInference.enable = builtins.elem device.id [ "fwdesktop" ];
+      localInference.enable = true;
     };
   };
 }
